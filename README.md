@@ -287,6 +287,8 @@ The COBOL calls libc directly (`socket`, `accept4`, `epoll_wait`, `signalfd`) wi
 
 Programs stay loaded between requests, as Laravel Octane keeps your application in memory. `WORKING-STORAGE` keeps its values from one request to the next, so a controller should set everything it reads; the generated controllers do.
 
+[`docs/OCTANE.md`](docs/OCTANE.md) describes the server in detail: the worker loop, signals, reloading, what it refuses and why, and how COBOL calls libc.
+
 Before Octane, lighttpd started the front controller as a CGI program, one process per request. That is how mainframes ran batch jobs, and it is also why it served 80 requests a second.
 
 ### Directory structure
@@ -302,6 +304,7 @@ my-app/
 ├── database/
 │   ├── migrations/            # allocates the datasets
 │   └── seeders/
+├── docs/OCTANE.md             # how the HTTP server works
 ├── framework/                 # what vendor/laravel would be, in COBOL
 │   ├── copybooks/             # REQUEST, RESPONSE, ROUTES, VIEW-DATA...
 │   └── src/                   # Routing, Http, View, Foundation, Console,
