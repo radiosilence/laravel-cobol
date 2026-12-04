@@ -28,9 +28,9 @@
 
 <table>
 <tr><th></th><th>Laravel for COBOL</th><th>Laravel (PHP)</th></tr>
-<tr><td>Requests / sec</td><td>80</td><td>137</td></tr>
-<tr><td>p99 latency</td><td>🏆 <b>~250 ms</b></td><td>~700 ms</td></tr>
-<tr><td>Lines of code per endpoint</td><td>🏆 <b>188</b></td><td>1</td></tr>
+<tr><td>Requests / sec</td><td>🏆 <b>11,633</b></td><td>111</td></tr>
+<tr><td>p99 latency</td><td>🏆 <b>1 ms</b></td><td>~1,160 ms</td></tr>
+<tr><td>Lines of code per endpoint</td><td>🏆 <b>185</b></td><td>1</td></tr>
 </table>
 
 <sub>Same $5 VPS budget: 1 vCPU, 1 GB RAM. <a href="#performance">Full benchmark</a> · Run it yourself: <code>./cobtisan benchmark</code></sub>
@@ -176,7 +176,7 @@ The schema is the copybook, and the copybook is the schema:
 ```
 
 > [!TIP]
-> The PHP equivalent of the full controller is about fifteen lines long. Ours is 188. We consider this a feature.
+> The PHP equivalent of the full controller is about fifteen lines long. Ours is 185. We consider this a feature.
 
 ### Middleware
 
@@ -381,16 +381,20 @@ Our preliminary benchmarks demonstrate promising results when running a minimal 
 | Laravel for COBOL on IBM z16                   | Very many      | Please call sales |
 | Laravel (PHP) on a $5 shared VPS               | See below      | $5             |
 
-Since the mainframe is still with sales, we did the next best thing: we gave both frameworks the same **$5 VPS budget** (1 vCPU, 1 GB RAM, in Docker) and the same two endpoints. Laravel is a stock install in production mode: opcache on, everything cached.
+Since the mainframe is still with sales, we did the next best thing: we gave both frameworks the same **$5 VPS budget** (1 vCPU, 1 GB RAM, in Docker) and the same two endpoints. Laravel is a stock install in production mode: opcache on, everything cached. Laravel for COBOL runs its production image, with one Octane worker for the one vCPU.
 
-| Endpoint            | Laravel for COBOL | Laravel (PHP) |
-| ------------------- | ----------------: | ------------: |
-| `GET /users/1`      | 80 req/s          | 137 req/s     |
-| `GET /api/users/1`  | 137 req/s         | 158 req/s     |
-| p99 latency         | **~195–300 ms**   | ~570–790 ms   |
-| Lines of code       | 188               | 1             |
+| Endpoint                         | Laravel for COBOL | Laravel (PHP) |
+| -------------------------------- | ----------------: | ------------: |
+| `GET /users/1`                   | **11,633 req/s**  | 111 req/s     |
+| `GET /api/users/1`               | **16,013 req/s**  | 121 req/s     |
+| `GET /users/1`, keep-alive       | **13,241 req/s**  | 117 req/s     |
+| `GET /api/users/1`, keep-alive   | **18,718 req/s**  | 114 req/s     |
+| p99 latency                      | **1 ms**          | 1,050–1,160 ms |
+| Lines of code                    | 185               | 1             |
 
-PHP is faster on average. COBOL has two to three times better tail latency, while starting a new process for every single request. Sixty years of batch processing teach you consistency.
+<sub>Measured 2026-12-04 on an Apple-silicon Mac in Docker. ApacheBench, 10 concurrent, 10 seconds per run.</sub>
+
+Until Octane, Laravel for COBOL started a new process for every request and served 80 of them a second, behind PHP. The language did not change; the server did. Laravel here runs under Apache with mod_php, as a stock install does. Laravel Octane on Swoole or FrankenPHP would close some of the gap, and we look forward to the pull request.
 
 Run it yourself with `./cobtisan benchmark`. The setup is in [`benchmarks/`](benchmarks/), and each run writes its numbers to `benchmarks/RESULTS.md`. Results vary by machine and by run.
 

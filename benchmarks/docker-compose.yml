@@ -10,6 +10,7 @@ services:
       target: production
     environment:
       - APP_KEY=cobol:BENCHMARK
+      - RACF_ALLOWED_USER=IBMUSER
     command: ["sh", "-c", "bash ./cobtisan migrate --seed && exec ./build/index"]
     cpus: 1
     mem_limit: 1g
