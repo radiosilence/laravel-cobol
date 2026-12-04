@@ -15,6 +15,8 @@
 
 **Ship confidently. Understand optionally.**
 
+🌐 **[pihedy.github.io/laravel-cobol](https://pihedy.github.io/laravel-cobol/)**: the website. Press F5 to refresh.
+
 [About](#about-laravel-for-cobol) ·
 [Why COBOL?](#why-cobol) ·
 [A Taste](#a-taste-of-laravel-for-cobol) ·
@@ -200,6 +202,7 @@ Built in: `AUTH` (RACF-compatible: send `X-RACF-User: IBMUSER`), `VERIFY-CSRF-TO
 <td>{{ USER-NAME }}</td>   <!-- escaped -->
 {!! ROWS !!}               <!-- raw -->
 @csrf
+@livewireScripts           <!-- F3 exit, F7/F8 scroll, F12 cancel -->
 ```
 
 ### Errors
@@ -220,6 +223,7 @@ Built in: `AUTH` (RACF-compatible: send `X-RACF-User: IBMUSER`), `VERIFY-CSRF-TO
 ./cobtisan route:list
 ./cobtisan make:controller POST     # 58 lines. You're welcome.
 ./cobtisan make:middleware LOG-REQUEST
+./cobtisan make:model INVOICE -m    # model, copybooks, migration. Cheaper than SAP.
 ./cobtisan migrate:fresh --seed     # IEFBR14 says hello
 ./cobtisan test
 ./cobtisan lint                     # fails past column 72
@@ -289,7 +293,7 @@ Programs stay loaded between requests, as Laravel Octane keeps your application 
 
 [`docs/OCTANE.md`](docs/OCTANE.md) describes the server in detail: the worker loop, signals, reloading, what it refuses and why, and how COBOL calls libc.
 
-Before Octane, lighttpd started the front controller as a CGI program, one process per request. That is how mainframes ran batch jobs, and it is also why it served 80 requests a second.
+Before Octane, lighttpd started the front controller as a CGI program, one process per request. That is how mainframes ran batch jobs, and it is also why it served about 100 requests a second.
 
 ### Directory structure
 
@@ -397,7 +401,7 @@ Since the mainframe is still with sales, we did the next best thing: we gave bot
 
 <sub>Measured 2026-12-04 on an Apple-silicon Mac in Docker. ApacheBench, 10 concurrent, 10 seconds per run.</sub>
 
-Until Octane, Laravel for COBOL started a new process for every request and served 80 of them a second, behind PHP. The language did not change; the server did. Laravel here runs under Apache with mod_php, as a stock install does. Laravel Octane on Swoole or FrankenPHP would close some of the gap, and we look forward to the pull request.
+Until Octane, Laravel for COBOL started a new process for every request and served about 100 of them a second, behind PHP. The language did not change; the server did. Laravel here runs under Apache with mod_php, as a stock install does. Laravel Octane on Swoole or FrankenPHP would close some of the gap, and we look forward to the pull request.
 
 Run it yourself with `./cobtisan benchmark`. The setup is in [`benchmarks/`](benchmarks/), and each run writes its numbers to `benchmarks/RESULTS.md`. Results vary by machine and by run.
 
@@ -416,10 +420,12 @@ Laravel for COBOL is currently in **early development**. While some features are
 | RACF-compatible authentication   | ✅ Shipped, loosely   |
 | Eloquent ORM (DB2 driver)        | 🤖 Agent assigned      |
 | `@foreach`, `@if`                | 🤖 Agent assigned      |
-| `make:model`                     | 🤖 Agent assigned      |
+| `make:model`                     | ✅ Shipped             |
 | Queues (as JCL batch jobs)       | 🗓️ Planned             |
 | HTTP/2                           | 💭 Under consideration |
-| Livewire for 3270 terminals      | 💭 Under consideration |
+| Livewire for 3270 terminals      | ✅ Shipped, press F3   |
+| IBM i (AS/400) support           | 🗓️ Next batch window   |
+| Livewire for 5250 terminals      | ✅ Shipped, press F5   |
 | Understanding the codebase       | 🚫 Not on the roadmap  |
 
 ## Agentic development

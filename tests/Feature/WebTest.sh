@@ -51,4 +51,9 @@ it "escapes output in {{ }}"
     post /users "_token=$(dotenv APP_KEY)&name=%3Cscript%3E&email=x%40example.com"
     get /users/5
     assert_see "&lt;script&gt;"
-    assert_dont_see "<script>"
+    assert_dont_see "<span class=\"hi\"><script>"
+
+it "ships livewire for 3270 terminals"
+    get /users/1
+    assert_see "Livewire for 3270 and 5250 terminals"
+    assert_see "data-pf=\"exit\""

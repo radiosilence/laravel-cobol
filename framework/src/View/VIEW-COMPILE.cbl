@@ -2,6 +2,8 @@
       *>   {{ KEY }}     escaped output
       *>   {!! KEY !!}   raw output
       *>   @csrf         the hidden _token field
+      *>   @livewireScripts   PF keys: F3 exit, F7/F8 scroll,
+      *>                      F12 cancel. F5 is your browser.
       *> resources/views/users/show.blade.html  <-  'users.show'
       *>
       *> With APP_ENV=production each worker reads a template once
@@ -49,6 +51,7 @@
        01  WS-VAL-LEN                 PIC S9(9) COMP-5.
        01  WS-C                       PIC S9(9) COMP-5.
        01  WS-CAP                     PIC S9(9) COMP-5.
+       01  WS-OUT-LEN                 PIC S9(9) COMP-5.
        01  WS-APP-KEY                 PIC X(100).
        01  WS-BUF                     PIC X(200).
        01  WS-BUF-LEN                 PIC S9(9) COMP-5.
@@ -64,7 +67,7 @@
                                 LK-OUT LK-OUT-LEN.
        MAIN-LINE.
            MOVE FUNCTION LENGTH(LK-OUT) TO WS-CAP
-           MOVE 0 TO LK-OUT-LEN
+           MOVE 0 TO WS-OUT-LEN
            MOVE LK-VIEW TO WS-VIEW
            IF WS-CACHING = SPACE
                CALL 'ENV' USING BY CONTENT 'APP_ENV'
@@ -84,6 +87,7 @@
                       INTO WS-BUF
                END-STRING
                PERFORM APPEND-BUF
+               MOVE WS-OUT-LEN TO LK-OUT-LEN
                GOBACK
            END-IF
 
@@ -97,6 +101,7 @@
                PERFORM COMPILE-LINE
                COMPUTE WS-POS = WS-POS + WS-REC-LEN + 1
            END-PERFORM
+           MOVE WS-OUT-LEN TO LK-OUT-LEN
            GOBACK.
 
       *> Points LK-TPL at the template's text and sets WS-TPL-LEN,
@@ -174,7 +179,7 @@
                EXIT PARAGRAPH
            END-IF
            MOVE LK-TPL(WS-POS:WS-LEN) TO WS-LINE
-           PERFORM CHECK-CSRF
+           PERFORM CHECK-DIRECTIVE
            IF WS-I = 0
                EXIT PARAGRAPH
            END-IF
@@ -206,20 +211,24 @@
            END-PERFORM
            PERFORM APPEND-NEWLINE.
 
-      *> A line that is only @csrf, indented or not, becomes the
-      *> token field. Sets WS-I to 0 when it did.
-       CHECK-CSRF.
+      *> A line that is only a directive, indented or not, becomes
+      *> what the directive stands for. Sets WS-I to 0 when it did.
+       CHECK-DIRECTIVE.
            MOVE 1 TO WS-I
            PERFORM UNTIL WS-I > WS-LEN OR WS-LINE(WS-I:1) NOT = SPACE
                ADD 1 TO WS-I
            END-PERFORM
-           IF WS-LEN - WS-I + 1 = 5
-               IF WS-LINE(WS-I:5) = '@csrf'
+           EVALUATE TRUE
+               WHEN WS-LEN - WS-I + 1 = 5
+                    AND WS-LINE(WS-I:5) = '@csrf'
                    PERFORM EMIT-CSRF
                    PERFORM APPEND-NEWLINE
                    MOVE 0 TO WS-I
-               END-IF
-           END-IF.
+               WHEN WS-LEN - WS-I + 1 = 16
+                    AND WS-LINE(WS-I:16) = '@livewireScripts'
+                   PERFORM EMIT-LIVEWIRE
+                   MOVE 0 TO WS-I
+           END-EVALUATE.
 
        EMIT-ECHO-TAG.
            PERFORM VARYING WS-J FROM WS-I BY 1
@@ -263,10 +272,10 @@
                EXIT PARAGRAPH
            END-IF
            IF WS-ESCAPE = 'N'
-               IF LK-OUT-LEN + WS-VAL-LEN <= WS-CAP
+               IF WS-OUT-LEN + WS-VAL-LEN <= WS-CAP
                    MOVE VD-VALUE(WS-K)(1:WS-VAL-LEN)
-                       TO LK-OUT(LK-OUT-LEN + 1:WS-VAL-LEN)
-                   ADD WS-VAL-LEN TO LK-OUT-LEN
+                       TO LK-OUT(WS-OUT-LEN + 1:WS-VAL-LEN)
+                   ADD WS-VAL-LEN TO WS-OUT-LEN
                END-IF
                EXIT PARAGRAPH
            END-IF
@@ -306,18 +315,61 @@
            END-STRING
            PERFORM APPEND-BUF.
 
+      *> Livewire for 3270 and 5250 terminals. The server pushes
+      *> nothing; the user presses a key. Very enterprise.
+       EMIT-LIVEWIRE.
+           MOVE '<script>' TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '/* Livewire for 3270 and 5250 terminals. */'
+               TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '/* F5 refreshes. Your browser shipped it. */'
+               TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE 'addEventListener("keydown", function (e) {'
+               TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '  var x = document.querySelector("[data-pf=exit]");'
+               TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '  var pf = {' TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '    F3: function () { if (x) location = x.href; },'
+               TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '    F7: function () { scrollBy(0, -innerHeight); },'
+               TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '    F8: function () { scrollBy(0, innerHeight); },'
+               TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '    F12: function () { history.back(); }' TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '  }[e.key];' TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '  if (pf) { e.preventDefault(); pf(); }' TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '});' TO WS-BUF
+           PERFORM APPEND-JS-LINE
+           MOVE '</script>' TO WS-BUF
+           PERFORM APPEND-JS-LINE.
+
+       APPEND-JS-LINE.
+           PERFORM APPEND-BUF
+           PERFORM APPEND-NEWLINE.
+
       *> Appends WS-BUF-LEN bytes of the line from WS-I.
        APPEND-RUN.
-           IF LK-OUT-LEN + WS-BUF-LEN <= WS-CAP
+           IF WS-OUT-LEN + WS-BUF-LEN <= WS-CAP
                MOVE WS-LINE(WS-I:WS-BUF-LEN)
-                   TO LK-OUT(LK-OUT-LEN + 1:WS-BUF-LEN)
-               ADD WS-BUF-LEN TO LK-OUT-LEN
+                   TO LK-OUT(WS-OUT-LEN + 1:WS-BUF-LEN)
+               ADD WS-BUF-LEN TO WS-OUT-LEN
            END-IF.
 
        APPEND-NEWLINE.
-           IF LK-OUT-LEN < WS-CAP
-               ADD 1 TO LK-OUT-LEN
-               MOVE X'0A' TO LK-OUT(LK-OUT-LEN:1)
+           IF WS-OUT-LEN < WS-CAP
+               ADD 1 TO WS-OUT-LEN
+               MOVE X'0A' TO LK-OUT(WS-OUT-LEN:1)
            END-IF.
 
        APPEND-BUF.
@@ -326,8 +378,8 @@
            PERFORM APPEND-BUF-N.
 
        APPEND-BUF-N.
-           IF LK-OUT-LEN + WS-BUF-LEN <= WS-CAP
+           IF WS-OUT-LEN + WS-BUF-LEN <= WS-CAP
                MOVE WS-BUF(1:WS-BUF-LEN)
-                   TO LK-OUT(LK-OUT-LEN + 1:WS-BUF-LEN)
-               ADD WS-BUF-LEN TO LK-OUT-LEN
+                   TO LK-OUT(WS-OUT-LEN + 1:WS-BUF-LEN)
+               ADD WS-BUF-LEN TO WS-OUT-LEN
            END-IF.

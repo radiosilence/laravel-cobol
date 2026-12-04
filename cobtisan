@@ -207,6 +207,37 @@ cmd_make() {  # cmd_make controller|middleware NAME
     info "$(printf '%s' "${kind^}") [$file] created successfully. ($(wc -l < "$file") lines. You're welcome.)"
 }
 
+cmd_make_model() {  # cmd_make_model NAME [-m|--migration]
+    local name="${1:-}" flag="${2:-}" plural f
+    [ -n "$name" ] || fail "Usage: cobtisan make:model NAME [-m]"
+    name="$(printf '%s' "$name" | tr a-z A-Z)"
+    name="${name%-MODEL}"
+    [[ "$name" =~ ^[A-Z][A-Z0-9-]*$ ]] || fail "Model names are letters, digits and hyphens. This is COBOL."
+    # CREATE-<NAME>S-TABLE has to fit in a 31-character PROGRAM-ID.
+    [ ${#name} -le 16 ] || fail "Model names are limited to 16 characters. IBM i would allow 10. Be grateful."
+    # The Inflector, enterprise edition.
+    if [[ "$name" == *S ]]; then plural="${name}ES"; else plural="${name}S"; fi
+
+    local files=("app/Models/$name-MODEL.cbl" "app/Models/$name-RECORD.cpy" "app/Models/$name-COLLECTION.cpy")
+    local stubs=(stubs/model.stub stubs/model-record.stub stubs/model-collection.stub)
+    case "$flag" in
+        "") ;;
+        -m|--migration) files+=("database/migrations/CREATE-$plural-TABLE.cbl"); stubs+=(stubs/migration.stub) ;;
+        *) fail "Unknown option [$flag]. Try -m." ;;
+    esac
+    for f in "${files[@]}"; do
+        [ -e "$f" ] && fail "[$f] already exists."
+    done
+    local i lines=0
+    for i in "${!files[@]}"; do
+        sed "s/{{ NAME }}/$name/g; s/{{ PLURAL }}/$plural/g" "${stubs[$i]}" > "${files[$i]}"
+        dots "${files[$i]}" "${G}DONE${N}"
+        lines=$((lines + $(wc -l < "${files[$i]}")))
+    done
+    info "Model [$name] created successfully. ($lines lines. Still cheaper than SAP.)"
+    [ -n "$flag" ] || printf "  ${D}No migration. Add -m, or enjoy file status 35.${N}\n\n"
+}
+
 cmd_lint() {
     local bad=0
     while IFS= read -r f; do
@@ -271,7 +302,7 @@ cmd_about() {
 cmd_list() {
     cat <<EOF
 
-  ${B}Laravel for COBOL${N} ${G}v0.1.0${N}
+  ${B}Laravel for COBOL${N} ${G}v0.2.0${N}
 
   ${Y}Usage:${N}
     ./cobtisan <command> [arguments]
@@ -291,6 +322,7 @@ cmd_list() {
   ${Y}make${N}
     ${G}make:controller${N}     Create a new controller program
     ${G}make:middleware${N}     Create a new middleware program
+    ${G}make:model${N}          Create a new model, record and collection [-m]
   ${Y}octane${N}
     ${G}octane:reload${N}       Replace the workers, re-reading .env and the modules
     ${G}octane:stop${N}         Drain the workers and stop the server
@@ -313,6 +345,7 @@ case "${1:-list}" in
     key:generate)     cmd_key "${2:-}" ;;
     make:controller)  cmd_make controller "${2:-}" ;;
     make:middleware)  cmd_make middleware "${2:-}" ;;
+    make:model)       cmd_make_model "${2:-}" "${3:-}" ;;
     lint)             cmd_lint ;;
     test)             cmd_test ;;
     about)            cmd_about ;;

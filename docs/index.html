@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laravel for COBOL (parody) - Build and batch ambitious applications</title>
+<meta name="description" content="A satirical, working, AI-first web framework for COBOL. Routing, middleware, Eloquent on indexed files, Blade, and Livewire for 3270 terminals. Ship confidently. Understand optionally.">
+<meta property="og:title" content="Laravel for COBOL (parody)">
+<meta property="og:description" content="The COBOL framework for ambitious applications. Ship confidently. Understand optionally.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --bg: #fbfbf9;
+    --ink: #1b1b18;
+    --muted: #7a7a72;
+    --line: #e5e5df;
+    --blue: #0b5cff;
+    --red: #f53003;
+    --green: #33ff66;
+    --olive: #7b8150;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, Menlo, monospace;
+    --sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  .frame { max-width: 1280px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .pad { padding-left: 2rem; padding-right: 2rem; }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--muted); }
+
+  /* Parody notice */
+  .notice { background: var(--ink); color: #fff; font-size: .82rem; text-align: center; padding: .4rem 1rem; }
+  .notice a { color: #fff; }
+
+  /* Nav */
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: 64px; }
+  .nav-left { display: flex; align-items: center; gap: 2rem; }
+  .brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font-weight: 600; font-size: .95rem; }
+  .brand small { color: var(--muted); font-weight: 400; }
+  .nav-links { display: flex; gap: 1.6rem; font-size: .9rem; }
+  .nav-links a { text-decoration: none; color: #3a3a35; }
+  .nav-links a:hover { color: var(--ink); text-decoration: underline; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .6rem;
+    background: var(--ink); color: #fff; text-decoration: none;
+    font-size: .88rem; font-weight: 500; padding: .55rem 1rem; border-radius: 2px;
+  }
+  .btn:hover { background: #000; }
+  .btn::after { content: "\203A"; font-size: 1.1rem; line-height: 1; }
+
+  /* Hero */
+  .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 3rem; align-items: center; padding-top: 9rem; padding-bottom: 9rem; }
+  .hero h1 { font-size: clamp(2rem, 3.6vw, 2.6rem); line-height: 1.15; font-weight: 500; letter-spacing: -.02em; margin: 0 0 2.25rem; max-width: 17em; }
+  .hero p { color: #3a3a35; max-width: 36em; margin: 0 0 1.4rem; }
+  .hero p a { text-underline-offset: 3px; }
+  .hero .btn { margin-top: 1rem; }
+
+  /* The 3270 in the hero */
+  .terminal {
+    background: #050805; color: var(--green); font: 13px/1.5 var(--mono);
+    border: 10px solid #2b2b27; border-radius: 10px;
+    box-shadow: 0 30px 60px -30px rgba(0,0,0,.45);
+    padding: 1.1rem 1.2rem; min-height: 320px; position: relative; overflow: hidden;
+  }
+  .terminal::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0,0,0,.25) 2px 3px); }
+  .terminal pre { margin: 0; white-space: pre; overflow: hidden; text-shadow: 0 0 6px rgba(51,255,102,.55); }
+  .terminal .w { color: #fff; }
+  .terminal .d { color: #1f9a45; }
+  .cursor { display: inline-block; width: .6em; background: var(--green); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Product cards */
+  .products { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
+  .product { border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  .product:last-child { border-right: 0; }
+  .art { height: 280px; position: relative; overflow: hidden; }
+  .product-body { padding: 1.6rem 2rem 2rem; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { font-size: 1.1rem; font-weight: 500; margin: 0 0 .4rem; }
+  .product p { color: var(--muted); margin: 0 0 2.5rem; max-width: 18em; }
+  .more { margin-top: auto; font-size: .88rem; text-decoration: none; }
+  .more::after { content: " \203A"; }
+  .more:hover { text-decoration: underline; }
+
+  /* Card art, all CSS */
+  .art-punch { background: var(--blue); display: grid; place-items: center; }
+  .punchcard {
+    width: 72%; max-width: 280px; aspect-ratio: 7 / 3.2; transform: rotate(-6deg);
+    border: 12px solid #f3e6c4; border-left-width: 22px;
+    background:
+      radial-gradient(ellipse 1.6px 3.6px, #1b1b18 90%, transparent 100%) 0 0 / 9px 14px padding-box,
+      #f3e6c4;
+    clip-path: polygon(7% 0, 100% 0, 100% 100%, 0 100%, 0 20%);
+  }
+  .art-stack { background: var(--red); display: grid; place-items: center; }
+  .stack { display: grid; gap: 10px; transform: skewY(-12deg); }
+  .stack span { display: block; width: 150px; height: 34px; background: #ffd7c7; box-shadow: 10px 10px 0 #b31f00; }
+  .stack span:nth-child(2) { margin-left: 20px; background: #ffbfa8; }
+  .stack span:nth-child(3) { margin-left: 40px; background: #ffa688; }
+  .stack span:nth-child(4) { margin-left: 60px; background: #ff8c66; }
+  .art-green { background: #111; display: grid; place-items: center; }
+  .mini-screen { width: 70%; border: 2px solid #1f7a3a; padding: .8rem; color: var(--green); font: 12px/1.5 var(--mono); text-shadow: 0 0 6px rgba(51,255,102,.6); }
+  .art-tape { background: var(--olive); display: grid; place-items: center; }
+  .tape { display: flex; gap: 14px; }
+  .reel { width: 84px; height: 84px; border-radius: 50%; border: 10px solid #e9e7d6; background: radial-gradient(circle, #e9e7d6 0 12px, #4c5030 13px 26px, #e9e7d6 27px); animation: spin 6s linear infinite; }
+  .reel:nth-child(2) { animation-duration: 9s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Logo strip */
+  .logos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1rem; align-items: center; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-top: 2.5rem; padding-bottom: 2.5rem; }
+  .logos span { text-align: center; color: #8a8a82; font-weight: 600; font-size: .92rem; letter-spacing: -.01em; }
+  .logos span.serif { font-family: Georgia, serif; font-weight: 400; font-style: italic; }
+  .logos span.mono { font-weight: 500; font-size: .85rem; }
+
+  /* Side-nav sections */
+  .split { display: grid; grid-template-columns: 210px 1fr; }
+  .side { border-right: 1px solid var(--line); padding: 5rem 0 0 2rem; }
+  .side nav { position: sticky; top: 2rem; display: flex; flex-direction: column; gap: .9rem; font-size: .88rem; }
+  .side a { text-decoration: none; color: var(--muted); padding-left: 1rem; margin-left: -1rem; border-left: 2px solid transparent; }
+  .side a:hover, .side a.active { color: var(--ink); border-left-color: var(--ink); }
+  .content { min-width: 0; }
+  .content > section { border-bottom: 1px solid var(--line); padding: 5rem 2.5rem; scroll-margin-top: 1rem; }
+  .content > section:last-child { border-bottom: 0; }
+  .lead { font-size: clamp(1.35rem, 2.2vw, 1.6rem); line-height: 1.3; font-weight: 500; letter-spacing: -.015em; margin: 0 0 3rem; max-width: 30em; }
+  .lead span { color: var(--muted); }
+  .head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 2rem; }
+  .head-row { margin-bottom: 3rem; }
+  .head-row .lead { margin: 0; }
+  .head-row .more { white-space: nowrap; margin-top: 0; }
+
+  /* Numbered feature list */
+  .numbered { display: grid; grid-template-columns: 1fr 1.65fr; gap: 2.5rem; align-items: end; }
+  .fig-label { font: 12px var(--mono); color: var(--muted); margin-bottom: .5rem; }
+  .fig { background: var(--blue); color: #fff; padding: 1.4rem; aspect-ratio: 16 / 10; position: relative; overflow: hidden; }
+  .fig::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.12) 1px, transparent 1px); background-size: 40px 40px; }
+  .fig b { position: relative; font-size: 1.6rem; font-weight: 500; }
+  .fig small { position: absolute; top: 1.4rem; right: 1.4rem; font: 9px var(--mono); text-align: right; opacity: .8; }
+  .fig .bar { position: absolute; left: 1.4rem; right: 1.4rem; bottom: 1.4rem; font: 12px var(--mono); }
+  .fig .bar i { display: block; height: 8px; margin-top: .4rem; background: linear-gradient(90deg, #fff 62%, rgba(255,255,255,.25) 62%); }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li { display: grid; grid-template-columns: 2.5rem 11rem 1fr 1rem; gap: 1rem; align-items: center; padding: .95rem 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+  .rows li:last-child { border-bottom: 0; }
+  .rows .n { font: 12px var(--mono); color: var(--muted); }
+  .rows .d { color: var(--muted); }
+  .rows .c { color: var(--muted); }
+
+  /* Three columns */
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); margin: 0 -2.5rem -5rem; }
+  .three div { padding: 2.5rem; border-right: 1px solid var(--line); }
+  .three div:last-child { border-right: 0; }
+  .three h3 { font-size: 1rem; font-weight: 500; margin: 0 0 .6rem; }
+  .three p { color: var(--muted); margin: 0; font-size: .95rem; }
+  .links { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: -1.5rem 0 4rem; font-size: .88rem; }
+
+  /* Stat cards */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; align-items: start; }
+  .stat-card { background: var(--blue); color: #fff; padding: 1.2rem; height: 240px; position: relative; overflow: hidden; }
+  .stat-card::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.12) 1px, transparent 1px); background-size: 32px 32px; }
+  .stat-card .tag { position: relative; font: 11px var(--mono); letter-spacing: .08em; }
+  .stat-card .tag::before { content: "\25AE  "; }
+  .stat-card .big { position: absolute; left: 1.2rem; bottom: 1rem; font-size: 1.9rem; font-weight: 500; }
+  /* Stat art: one picture per number, same footprint */
+  .stat-art { position: absolute; right: 1.2rem; bottom: 1.2rem; width: 46%; height: 58%; }
+  .hatch { background: repeating-linear-gradient(0deg, rgba(255,255,255,.75) 0 1px, transparent 1px 5px); }
+  .stat-bars { display: flex; align-items: flex-end; justify-content: flex-end; gap: 14%; }
+  .stat-bars i { width: 34%; }
+  .stat-bars i:first-child { height: 64%; opacity: .55; }
+  .stat-bars i:last-child { height: 100%; }
+  .stat-line { border-bottom: 1px solid rgba(255,255,255,.35); }
+  .stat-line::before { content: ""; position: absolute; left: 0; right: 0; top: 55%; border-top: 2px solid #fff; }
+  .stat-line::after { content: ""; position: absolute; right: 8%; top: 55%; width: 10px; height: 10px; margin-top: -6px; border-radius: 50%; background: #fff; }
+  .stat-code { display: grid; align-content: end; gap: 5px; }
+  .stat-code i { height: 3px; background: rgba(255,255,255,.75); }
+  .stat-title { margin: 1rem 0 .2rem; font-size: .95rem; }
+  .stat-by { color: var(--muted); font-size: .85rem; margin: 0; }
+
+  /* Tables */
+  .list { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  .list td { padding: 1rem 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .list tr:last-child td { border-bottom: 0; }
+  .list td:last-child { text-align: right; color: var(--muted); width: 1rem; }
+  .list .date { color: var(--muted); width: 9rem; font-variant-numeric: tabular-nums; }
+  .list .muted { width: 14rem; }
+  .pill { font-size: .78rem; background: #ecece6; padding: .15rem .4rem; color: #55554e; }
+
+  /* Docs coming soon */
+  .docs-box { border: 1px solid var(--line); background: #fff; padding: 2rem; }
+  .progress { font: 13px var(--mono); margin: 1.25rem 0; white-space: pre; overflow-x: auto; }
+  .progress i { font-style: normal; color: var(--blue); }
+
+  /* Footer */
+  .footer { border-top: 1px solid var(--line); }
+  .footer-top { display: grid; grid-template-columns: 210px repeat(3, 1fr) 1fr; gap: 2rem; padding-top: 2.5rem; padding-bottom: 3rem; font-size: .88rem; }
+  .footer-top h4 { font-size: .88rem; font-weight: 500; margin: 0 0 1rem; }
+  .footer-top ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+  .footer-top a { text-decoration: none; color: #3a3a35; }
+  .footer-top a:hover { text-decoration: underline; }
+  .footer-bottom { display: flex; justify-content: space-between; gap: 2rem; flex-wrap: wrap; padding-bottom: 5rem; font-size: .82rem; color: var(--muted); }
+  .disclaimer { max-width: 60em; }
+
+  /* PF key bar */
+  .pfbar { position: fixed; right: 1rem; bottom: 1rem; z-index: 5; display: flex; gap: .25rem; background: var(--ink); padding: .3rem; border-radius: 3px; box-shadow: 0 10px 30px -10px rgba(0,0,0,.4); }
+  .pfbar button { background: none; border: 0; color: #ddd; font: 11px var(--mono); padding: .3rem .5rem; cursor: pointer; }
+  .pfbar button:hover { color: var(--green); }
+
+  @media (max-width: 980px) {
+    .hero { grid-template-columns: 1fr; padding-top: 4rem; padding-bottom: 4rem; }
+    .products { grid-template-columns: repeat(2, 1fr); }
+    .product:nth-child(2) { border-right: 0; }
+    .product:nth-child(n) .art { height: 220px; }
+    .logos { grid-template-columns: repeat(3, 1fr); row-gap: 1.75rem; }
+    .split { grid-template-columns: 1fr; }
+    .side { display: none; }
+    .numbered { grid-template-columns: 1fr; }
+    .footer-top { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 640px) {
+    .pad { padding-left: 1.1rem; padding-right: 1.1rem; }
+    .nav-links { display: none; }
+    .nav .btn { font-size: .8rem; padding: .45rem .7rem; }
+    .brand small { display: none; }
+    .products { grid-template-columns: 1fr; }
+    .product { border-right: 0; border-bottom: 1px solid var(--line); }
+    .logos { grid-template-columns: repeat(2, 1fr); }
+    .content > section { padding: 3.5rem 1.1rem; }
+    .three { grid-template-columns: 1fr; margin: 0 -1.1rem -3.5rem; }
+    .three div { border-right: 0; border-bottom: 1px solid var(--line); padding: 2rem 1.1rem; }
+    .stats { grid-template-columns: 1fr; }
+    .rows li { grid-template-columns: 2rem 1fr 1rem; }
+    .rows .d { grid-column: 2; margin-top: -.6rem; font-size: .88rem; }
+    .rows .c { grid-row: 1; grid-column: 3; }
+    .list .muted, .list .hide-sm { display: none; }
+    .head-row { flex-direction: column; gap: .5rem; }
+    .lead, .head-row { margin-bottom: 2rem; }
+    .footer-top { grid-template-columns: 1fr; }
+    .terminal { font-size: 10px; padding: .8rem; }
+    .pfbar { left: 1rem; right: 1rem; justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .cursor, .reel { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="notice">
+  Parody. Laravel for COBOL is an unofficial, satirical project, not affiliated with Laravel or Laravel Holdings Inc.
+  <a href="https://github.com/pihedy/laravel-cobol">It does compile, though.</a>
+</div>
+
+<div class="frame">
+
+<header class="nav pad" id="top">
+  <div class="nav-left">
+    <a class="brand" href="#top">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+        <rect x="1" y="1" width="24" height="24" fill="none" stroke="#1b1b18" stroke-width="2"/>
+        <rect x="6" y="6" width="3" height="14" fill="#1b1b18"/>
+        <rect x="6" y="17" width="6" height="3" fill="#1b1b18"/>
+        <rect x="14" y="6" width="7" height="3" fill="#f53003"/>
+        <rect x="14" y="6" width="3" height="14" fill="#f53003"/>
+        <rect x="14" y="17" width="7" height="3" fill="#f53003"/>
+      </svg>
+      Laravel for COBOL <small>(parody)</small>
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="#mainframe">Mainframe</a>
+      <a href="#frameworks">Frameworks</a>
+      <a href="#community">Community</a>
+      <a href="#docs">Docs</a>
+    </nav>
+  </div>
+  <a class="btn" href="https://github.com/pihedy/laravel-cobol#getting-started">Deploy on Mainframe</a>
+</header>
+
+<section class="hero pad" aria-labelledby="hero-title">
+  <div>
+    <h1 id="hero-title">Laravel for COBOL helps you build and batch ambitious applications.</h1>
+    <p>Laravel for COBOL operates <a href="#mainframe">Laravel Mainframe</a>, a fully managed platform
+    for deploying and scheduling COBOL, COBOL, and, on request, COBOL applications.</p>
+    <p>We also build open-source frameworks for the mission-critical applications of 1959:
+    <a href="#frameworks">Laravel COBOL-85</a>, <a href="#frameworks">Livewire for 3270</a>,
+    and <a href="#frameworks">Cobtisan</a>.</p>
+    <p>Everything we make is meant to give you more time for what you want to do. Mostly waiting for the batch window.</p>
+    <a class="btn" href="https://github.com/pihedy/laravel-cobol#getting-started">Deploy on Mainframe</a>
+  </div>
+  <div class="terminal" role="img" aria-label="A 3270 terminal showing the Laravel for COBOL welcome screen">
+<pre><span class="w">LARAVEL FOR COBOL</span>          <span class="d">2026-12-04 09:00</span>
+ ---------------------------------------
+  OPTION ===> <span class="cursor">&nbsp;</span>
+
+   1  USERS      Browse the USERS dataset
+   2  USER 1     Route parameters, live
+   3  USER ABC   Trigger a S0C7 on purpose
+   4  NOPE       A 404, mainframe edition
+   5  API        JSON, RACF-protected
+
+ ---------------------------------------
+ <span class="d">IEF403I LARAVEL GET /users/1 RC=200</span>
+ <span class="d">IEF403I LARAVEL GET /users/abc RC=500</span>
+
+ PF3=EXIT  PF7=UP  PF8=DOWN  PF12=CANCEL</pre>
+  </div>
+</section>
+
+<section class="products" id="frameworks" aria-label="Products">
+  <article class="product">
+    <div class="art art-punch"><div class="punchcard"></div></div>
+    <div class="product-body">
+      <h3>Laravel Mainframe</h3>
+      <p>The best place to deploy, run, and wait for your applications.</p>
+      <a class="more" href="#mainframe">Deploy on Mainframe</a>
+    </div>
+  </article>
+  <article class="product">
+    <div class="art art-stack"><div class="stack"><span></span><span></span><span></span><span></span></div></div>
+    <div class="product-body">
+      <h3>Laravel COBOL-85</h3>
+      <p>The proven COBOL framework, in production since this morning.</p>
+      <a class="more" href="https://github.com/pihedy/laravel-cobol#a-taste-of-laravel-for-cobol">Read the source</a>
+    </div>
+  </article>
+  <article class="product">
+    <div class="art art-green"><div class="mini-screen">PF3=EXIT<br>PF5=REFRESH<br>PF12=CANCEL<span class="cursor">&nbsp;</span></div></div>
+    <div class="product-body">
+      <h3>Livewire for 3270</h3>
+      <p>Reactive green screens. The user presses a key, and something happens.</p>
+      <a class="more" href="#livewire">Press F5</a>
+    </div>
+  </article>
+  <article class="product">
+    <div class="art art-tape"><div class="tape"><span class="reel"></span><span class="reel"></span></div></div>
+    <div class="product-body">
+      <h3>Cobtisan</h3>
+      <p>The command line, with make:model, migrate:fresh and a linter that fails past column 72.</p>
+      <a class="more" href="https://github.com/pihedy/laravel-cobol#cobtisan">Read the source</a>
+    </div>
+  </article>
+</section>
+
+<div class="logos pad" aria-label="Trusted by (allegedly)">
+  <span>A Bank (Unnamed)</span>
+  <span class="serif">Regional Fasteners Co.</span>
+  <span class="mono">IEFBR14</span>
+  <span>Your Payroll</span>
+  <span class="serif">The AS/400 in the Closet</span>
+  <span class="mono">QSYSOPR</span>
+</div>
+
+<div class="split">
+  <aside class="side">
+    <nav aria-label="Sections">
+      <a href="#mainframe">Mainframe</a>
+      <a href="#livewire">Announcements</a>
+      <a href="#inside">Numbers</a>
+      <a href="#docs">Docs</a>
+      <a href="#community">Events</a>
+      <a href="#team">Team</a>
+    </nav>
+  </aside>
+
+  <div class="content">
+
+    <section id="mainframe" aria-labelledby="mainframe-title">
+      <p class="lead" id="mainframe-title">Laravel Mainframe. Free to start, impossible to afford.
+        <span>Submit your job and walk away. We'll handle it overnight.</span></p>
+      <div class="numbered">
+        <div>
+          <div class="fig-label">&#9638; FIG.01</div>
+          <div class="fig">
+            <b>JOB-142</b>
+            <small>LARAVEL.MAINFRAME<br>BATCH WINDOW</small>
+            <div class="bar">JES2 &middot; WAITING FOR INITIATOR<i></i></div>
+          </div>
+        </div>
+        <ol class="rows">
+          <li><span class="n">01</span><span>Submit to deploy</span><span class="d">From JCL, with overnight preview environments</span><span class="c">&rsaquo;</span></li>
+          <li><span class="n">02</span><span>Autoscheduling</span><span class="d">Batch windows that follow your traffic</span><span class="c">&rsaquo;</span></li>
+          <li><span class="n">03</span><span>IPL never</span><span class="d">Uptime measured in decades</span><span class="c">&rsaquo;</span></li>
+          <li><span class="n">04</span><span>Datasets</span><span class="d">Managed VSAM. DB2 when an agent gets to it</span><span class="c">&rsaquo;</span></li>
+          <li><span class="n">05</span><span>Queues &amp; jobs</span><span class="d">They were always batch jobs</span><span class="c">&rsaquo;</span></li>
+          <li><span class="n">06</span><span>Observability</span><span class="d">SYSOUT, built in. Read by nobody</span><span class="c">&rsaquo;</span></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="livewire" aria-labelledby="livewire-title">
+      <p class="lead" id="livewire-title">Introducing Livewire for 3270 and 5250.
+        <span>Reactivity, rewritten from the ground up for terminals older than their users.</span></p>
+      <div class="links">
+        <a class="more" href="https://github.com/pihedy/laravel-cobol#blade">Explore Livewire for 3270</a>
+        <a class="more" href="https://github.com/pihedy/laravel-cobol#roadmap">Explore the roadmap</a>
+      </div>
+      <div class="three">
+        <div>
+          <h3>The keys you know.</h3>
+          <p>F3 exits, F7 and F8 scroll, F12 cancels. Try them on this page.</p>
+        </div>
+        <div>
+          <h3>Checked before it ships.</h3>
+          <p>The linter reviews every line before it compiles, whether you wrote it or your agent did. Column 73 is not an option.</p>
+        </div>
+        <div>
+          <h3>Light and refreshing.</h3>
+          <p>F5 reloads the page. Your browser shipped that one, and we are taking credit.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="inside" aria-labelledby="inside-title">
+      <p class="lead" id="inside-title">Inside Laravel for COBOL.
+        <span>Real numbers from building it, measured on a $5 VPS by the people who wrote 188 lines per endpoint.</span></p>
+      <div class="stats">
+        <div>
+          <div class="stat-card"><span class="tag">FASTER TEMPLATES</span><span class="stat-art stat-bars" aria-hidden="true"><i class="hatch"></i><i class="hatch"></i></span><span class="big">+25%</span></div>
+          <p class="stat-title">80 req/s up to ~100 req/s, by switching counters to COMP-5.</p>
+          <p class="stat-by">Laravel for COBOL Team</p>
+        </div>
+        <div>
+          <div class="stat-card"><span class="tag">P99 LATENCY</span><span class="stat-art stat-line" aria-hidden="true"></span><span class="big">~250ms</span></div>
+          <p class="stat-title">Two to three times better tail latency than PHP, while starting a new process for every request.</p>
+          <p class="stat-by">./cobtisan benchmark</p>
+        </div>
+        <div>
+          <div class="stat-card"><span class="tag">LINES PER ENDPOINT</span><span class="stat-art stat-code" aria-hidden="true"><i style="width:60%"></i><i style="width:85%;margin-left:10%"></i><i style="width:70%;margin-left:10%"></i><i style="width:72%;margin-left:20%"></i><i style="width:55%;margin-left:20%"></i><i style="width:80%;margin-left:10%"></i><i style="width:40%"></i><i style="width:75%;margin-left:10%"></i><i style="width:65%;margin-left:20%"></i><i style="width:50%"></i></span><span class="big">188</span></div>
+          <p class="stat-title">Laravel needs one. We consider this a feature.</p>
+          <p class="stat-by">USER-CONTROLLER.cbl</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" aria-labelledby="docs-title">
+      <p class="lead" id="docs-title">Documentation. <span>Coming soon, for full business use and professional developers.</span></p>
+      <div class="docs-box">
+        <p style="margin:0">The complete guide is being written. It is expected in the next scheduled batch window.</p>
+        <div class="progress" aria-label="Documentation progress: 3 percent">JOB DOCS0001  STATUS: QUEUED  <i>[#.................................]</i>  3%</div>
+        <p class="muted" style="margin:0">Until then, the source code is the documentation, and understanding remains optional.</p>
+      </div>
+    </section>
+
+    <section id="community" aria-labelledby="community-title">
+      <div class="head-row">
+        <p class="lead" id="community-title">Meet the community. <span>All around the data center.</span></p>
+        <a class="more" href="https://github.com/pihedy/laravel-cobol/issues">See all issues</a>
+      </div>
+      <table class="list">
+        <tr><td class="date mono">2026.12.09</td><td>Batch Window Meetup</td><td class="hide-sm"><span class="pill">In person</span></td><td class="muted">Data center, basement</td><td>&rsaquo;</td></tr>
+        <tr><td class="date mono">2026.12.12</td><td>Column 72 Code Review Night</td><td class="hide-sm"><span class="pill">Remote</span></td><td class="muted">Over 3270</td><td>&rsaquo;</td></tr>
+        <tr><td class="date mono">2026.12.17</td><td>AS/400 Retirement Party</td><td class="hide-sm"><span class="pill">In person</span></td><td class="muted">The farm</td><td>&rsaquo;</td></tr>
+        <tr><td class="date mono">TBD</td><td>Scheduled IPL Watch Party</td><td class="hide-sm"><span class="pill">Postponed</span></td><td class="muted">Never</td><td>&rsaquo;</td></tr>
+      </table>
+    </section>
+
+    <section id="team" aria-labelledby="team-title">
+      <div class="head-row">
+        <p class="lead" id="team-title">Join the team. <span>Work from the basement. Ship to 1959.</span></p>
+        <a class="more" href="https://github.com/pihedy/laravel-cobol/pulls">See all positions</a>
+      </div>
+      <table class="list">
+        <tr><td>COBOL Developer</td><td class="muted">Engineering</td><td class="hide-sm muted">Retiring soon</td><td>&rsaquo;</td></tr>
+        <tr><td>Column 72 Compliance Officer</td><td class="muted">Legal</td><td class="hide-sm muted">Global</td><td>&rsaquo;</td></tr>
+        <tr><td>Batch Window Scheduler</td><td class="muted">Operations</td><td class="hide-sm muted">Overnight</td><td>&rsaquo;</td></tr>
+        <tr><td>Mainframe Whisperer</td><td class="muted">Customer Success</td><td class="hide-sm muted">Server room</td><td>&rsaquo;</td></tr>
+        <tr><td>AI Agent (any model)</td><td class="muted">Engineering</td><td class="hide-sm muted">Anywhere</td><td>&rsaquo;</td></tr>
+        <tr><td>Understanding Engineer</td><td class="muted">Not on the roadmap</td><td class="hide-sm muted">&mdash;</td><td>&rsaquo;</td></tr>
+      </table>
+    </section>
+
+  </div>
+</div>
+
+<footer class="footer">
+  <div class="footer-top pad">
+    <div>
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+        <rect x="1" y="1" width="24" height="24" fill="none" stroke="#7a7a72" stroke-width="2"/>
+        <rect x="6" y="6" width="3" height="14" fill="#7a7a72"/>
+        <rect x="6" y="17" width="6" height="3" fill="#7a7a72"/>
+        <rect x="14" y="6" width="7" height="3" fill="#7a7a72"/>
+        <rect x="14" y="6" width="3" height="14" fill="#7a7a72"/>
+        <rect x="14" y="17" width="7" height="3" fill="#7a7a72"/>
+      </svg>
+      <p class="muted" style="margin:.75rem 0 0">Ship confidently.<br>Understand optionally.</p>
+    </div>
+    <div>
+      <h4>Products</h4>
+      <ul><li><a href="#mainframe">Mainframe</a></li><li><a href="#frameworks">Cobtisan</a></li><li><a href="#livewire">Livewire for 3270</a></li></ul>
+    </div>
+    <div>
+      <h4>Frameworks</h4>
+      <ul><li><a href="#frameworks">Laravel COBOL-85</a></li><li><a href="#docs">Documentation</a></li><li><a href="https://github.com/pihedy/laravel-cobol#roadmap">Roadmap</a></li></ul>
+    </div>
+    <div>
+      <h4>Project</h4>
+      <ul><li><a href="https://github.com/pihedy/laravel-cobol">GitHub</a></li><li><a href="https://github.com/pihedy/laravel-cobol/issues">Issues</a></li><li><a href="https://github.com/pihedy/laravel-for-laravel-ports">Laravel for Laravel Ports</a></li></ul>
+    </div>
+  </div>
+  <div class="footer-bottom pad">
+    <span>&copy; 1959&ndash;2026 Laravel for COBOL &middot; MIT License</span>
+    <span class="disclaimer">Laravel for COBOL is an unofficial, satirical project. It is not affiliated with, endorsed by, or connected to Laravel or Laravel Holdings Inc. "Laravel" is used here purely for parody and commentary.</span>
+  </div>
+</footer>
+
+</div>
+
+<nav class="pfbar" aria-label="Function keys">
+  <button type="button" data-pf="F3">PF3=EXIT</button>
+  <button type="button" data-pf="F7">PF7=UP</button>
+  <button type="button" data-pf="F8">PF8=DOWN</button>
+  <button type="button" data-pf="F12">PF12=CANCEL</button>
+</nav>
+
+<script>
+/* Livewire for 3270 and 5250 terminals, the website edition. */
+/* F5 refreshes. Your browser shipped it. */
+(function () {
+  var pf = {
+    F3: function () { scrollTo(0, 0); },
+    F7: function () { scrollBy(0, -innerHeight * 0.8); },
+    F8: function () { scrollBy(0, innerHeight * 0.8); },
+    F12: function () { history.back(); }
+  };
+  addEventListener("keydown", function (e) {
+    if (pf[e.key]) { e.preventDefault(); pf[e.key](); }
+  });
+  document.querySelectorAll(".pfbar button").forEach(function (b) {
+    b.addEventListener("click", function () { pf[b.getAttribute("data-pf")](); });
+  });
+
+  /* Highlight the side nav, like a cursor on a panel. */
+  var links = document.querySelectorAll(".side a");
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        links.forEach(function (a) {
+          a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id);
+        });
+      });
+    }, { rootMargin: "-40% 0px -55% 0px" });
+    document.querySelectorAll(".content > section").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

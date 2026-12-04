@@ -1,0 +1,8 @@
+      *> app/Models/{{ NAME }}-RECORD.cpy - the schema.
+      *> The copybook is the schema, and the schema is the
+      *> copybook. Rename DATA, split it into columns, but keep
+      *> the record at 235 bytes or grow the model's FILLER.
+       01  {{ NAME }}-RECORD.
+           05  {{ NAME }}-ID          PIC 9(9).
+           05  {{ NAME }}-DATA        PIC X(200).
+           05  {{ NAME }}-CREATED-AT  PIC X(26).

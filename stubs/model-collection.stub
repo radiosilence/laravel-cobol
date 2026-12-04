@@ -1,0 +1,6 @@
+      *> app/Models/{{ NAME }}-COLLECTION.cpy - a Collection.
+      *> Fixed size. Pagination is a bigger OCCURS.
+       01  {{ NAME }}-COLLECTION.
+           05  {{ NAME }}-COUNT       PIC 9(3).
+           05  {{ NAME }}-ITEM        OCCURS 100 TIMES
+                                      PIC X(235).
