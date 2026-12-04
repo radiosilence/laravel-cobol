@@ -3,45 +3,62 @@
       *>   {!! KEY !!}   raw output
       *>   @csrf         the hidden _token field
       *> resources/views/users/show.blade.html  <-  'users.show'
+      *>
+      *> With APP_ENV=production each worker reads a template once
+      *> and keeps it, as view:cache does; a reload picks up new
+      *> ones. Otherwise every render reads the file, so an edit
+      *> shows on the next request.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. VIEW-COMPILE.
 
-       ENVIRONMENT DIVISION.
-       INPUT-OUTPUT SECTION.
-       FILE-CONTROL.
-           SELECT VIEW-FILE ASSIGN TO DYNAMIC WS-PATH
-               ORGANIZATION IS LINE SEQUENTIAL
-               FILE STATUS IS WS-FS.
-
        DATA DIVISION.
-       FILE SECTION.
-       FD  VIEW-FILE.
-       01  VIEW-LINE                  PIC X(1000).
-
        WORKING-STORAGE SECTION.
-       01  WS-FS                      PIC XX.
-       01  WS-EOF                     PIC X.
+      *> O_RDONLY + O_CLOEXEC
+       78  OPEN-FLAGS                 VALUE 524288.
+       78  MAX-TEMPLATE               VALUE 65536.
+       78  MAX-CACHED                 VALUE 64.
+       01  WS-CACHING                 PIC X VALUE SPACE.
+       01  WS-APP-ENV                 PIC X(40).
+       01  WS-CACHE-COUNT             PIC S9(9) COMP-5 VALUE 0.
+       01  WS-CACHE.
+           05  VC-ENTRY OCCURS 64 TIMES.
+               10  VC-VIEW            PIC X(100).
+               10  VC-PTR             USAGE POINTER.
+               10  VC-LEN             PIC S9(9) COMP-5.
+       01  WS-FILE-BUF                PIC X(65536).
+       01  WS-TPL-LEN                 PIC S9(9) COMP-5.
+       01  WS-POS                     PIC S9(9) COMP-5.
+       01  WS-FD                      PIC S9(9) COMP-5.
+       01  WS-GOT                     PIC S9(9) COMP-5.
+       01  WS-RC                      PIC S9(9) COMP-5.
+       01  WS-P                       USAGE POINTER.
+       01  WS-READ-LEN                PIC S9(18) COMP-5.
+       01  WS-REC-LEN                 PIC S9(9) COMP-5.
        01  WS-VIEW                    PIC X(100).
+       01  WS-VIEW-DIR                PIC X(100).
        01  WS-PATH                    PIC X(200).
        01  WS-LINE                    PIC X(1004).
-       01  WS-LEN                     PIC 9(4).
-       01  WS-I                       PIC 9(4).
-       01  WS-J                       PIC 9(4).
-       01  WS-K                       PIC 9(2).
+       01  WS-LEN                     PIC S9(9) COMP-5.
+       01  WS-I                       PIC S9(9) COMP-5.
+       01  WS-J                       PIC S9(9) COMP-5.
+       01  WS-K                       PIC S9(9) COMP-5.
+       01  WS-RUN                     PIC S9(9) COMP-5.
+       01  WS-REST                    PIC S9(9) COMP-5.
        01  WS-KEY                     PIC X(30).
        01  WS-ESCAPE                  PIC X.
-       01  WS-VAL-LEN                 PIC 9(5).
-       01  WS-C                       PIC 9(5).
-       01  WS-CAP                     PIC 9(6).
+       01  WS-VAL-LEN                 PIC S9(9) COMP-5.
+       01  WS-C                       PIC S9(9) COMP-5.
+       01  WS-CAP                     PIC S9(9) COMP-5.
        01  WS-APP-KEY                 PIC X(100).
        01  WS-BUF                     PIC X(200).
-       01  WS-BUF-LEN                 PIC 9(5).
+       01  WS-BUF-LEN                 PIC S9(9) COMP-5.
 
        LINKAGE SECTION.
+       01  LK-TPL                     PIC X(65536).
        01  LK-VIEW                    PIC X ANY LENGTH.
        COPY VIEW-DATA.
        01  LK-OUT                     PIC X ANY LENGTH.
-       01  LK-OUT-LEN                 PIC 9(6).
+       01  LK-OUT-LEN                 PIC S9(9) COMP-5.
 
        PROCEDURE DIVISION USING LK-VIEW VIEW-DATA
                                 LK-OUT LK-OUT-LEN.
@@ -49,16 +66,18 @@
            MOVE FUNCTION LENGTH(LK-OUT) TO WS-CAP
            MOVE 0 TO LK-OUT-LEN
            MOVE LK-VIEW TO WS-VIEW
-           INSPECT WS-VIEW REPLACING ALL '.' BY '/'
-           MOVE SPACES TO WS-PATH
-           STRING 'resources/views/'   DELIMITED BY SIZE
-                  WS-VIEW              DELIMITED BY SPACE
-                  '.blade.html'        DELIMITED BY SIZE
-                  INTO WS-PATH
-           END-STRING
+           IF WS-CACHING = SPACE
+               CALL 'ENV' USING BY CONTENT 'APP_ENV'
+                                BY REFERENCE WS-APP-ENV
+               IF WS-APP-ENV = 'production'
+                   MOVE 'Y' TO WS-CACHING
+               ELSE
+                   MOVE 'N' TO WS-CACHING
+               END-IF
+           END-IF
 
-           OPEN INPUT VIEW-FILE
-           IF WS-FS NOT = '00'
+           PERFORM LOAD-TEMPLATE
+           IF WS-TPL-LEN < 0
                MOVE SPACES TO WS-BUF
                STRING 'View [' FUNCTION TRIM(LK-VIEW)
                       '] not found.' DELIMITED BY SIZE
@@ -68,50 +87,147 @@
                GOBACK
            END-IF
 
-           MOVE 'N' TO WS-EOF
-           PERFORM UNTIL WS-EOF = 'Y'
-               READ VIEW-FILE
-                   AT END MOVE 'Y' TO WS-EOF
-                   NOT AT END PERFORM COMPILE-LINE
-               END-READ
+      *>   One line at a time, as LINE SEQUENTIAL would read them.
+           MOVE 1 TO WS-POS
+           PERFORM UNTIL WS-POS > WS-TPL-LEN
+               COMPUTE WS-REST = WS-TPL-LEN - WS-POS + 1
+               MOVE 0 TO WS-REC-LEN
+               INSPECT LK-TPL(WS-POS:WS-REST) TALLYING WS-REC-LEN
+                   FOR CHARACTERS BEFORE INITIAL X'0A'
+               PERFORM COMPILE-LINE
+               COMPUTE WS-POS = WS-POS + WS-REC-LEN + 1
            END-PERFORM
-           CLOSE VIEW-FILE
            GOBACK.
 
+      *> Points LK-TPL at the template's text and sets WS-TPL-LEN,
+      *> or -1 when there is no such view.
+       LOAD-TEMPLATE.
+           IF WS-CACHING = 'Y'
+               PERFORM VARYING WS-K FROM 1 BY 1
+                       UNTIL WS-K > WS-CACHE-COUNT
+                   IF VC-VIEW(WS-K) = WS-VIEW
+                       SET ADDRESS OF LK-TPL TO VC-PTR(WS-K)
+                       MOVE VC-LEN(WS-K) TO WS-TPL-LEN
+                       EXIT PARAGRAPH
+                   END-IF
+               END-PERFORM
+           END-IF
+
+           MOVE WS-VIEW TO WS-VIEW-DIR
+           INSPECT WS-VIEW-DIR REPLACING ALL '.' BY '/'
+           MOVE SPACES TO WS-PATH
+           STRING 'resources/views/'   DELIMITED BY SIZE
+                  WS-VIEW-DIR          DELIMITED BY SPACE
+                  '.blade.html'        DELIMITED BY SIZE
+                  X'00'                DELIMITED BY SIZE
+                  INTO WS-PATH
+           END-STRING
+           MOVE -1 TO WS-TPL-LEN
+           CALL 'open' USING BY REFERENCE WS-PATH
+                             BY VALUE OPEN-FLAGS
+               RETURNING WS-FD
+           IF WS-FD < 0
+               EXIT PARAGRAPH
+           END-IF
+           MOVE 0 TO WS-TPL-LEN
+           PERFORM FOREVER
+               SET WS-P TO ADDRESS OF WS-FILE-BUF
+               SET WS-P UP BY WS-TPL-LEN
+               COMPUTE WS-READ-LEN = MAX-TEMPLATE - WS-TPL-LEN
+               IF WS-READ-LEN = 0
+                   EXIT PERFORM
+               END-IF
+               CALL 'read' USING BY VALUE WS-FD BY VALUE WS-P
+                                 BY VALUE WS-READ-LEN
+                   RETURNING WS-GOT
+               IF WS-GOT <= 0
+                   EXIT PERFORM
+               END-IF
+               ADD WS-GOT TO WS-TPL-LEN
+           END-PERFORM
+           CALL 'close' USING BY VALUE WS-FD RETURNING WS-RC
+           SET ADDRESS OF LK-TPL TO ADDRESS OF WS-FILE-BUF
+
+           IF WS-CACHING = 'Y' AND WS-CACHE-COUNT < MAX-CACHED
+              AND WS-TPL-LEN > 0
+               ADD 1 TO WS-CACHE-COUNT
+               MOVE WS-VIEW TO VC-VIEW(WS-CACHE-COUNT)
+               MOVE WS-TPL-LEN TO VC-LEN(WS-CACHE-COUNT)
+               ALLOCATE WS-TPL-LEN CHARACTERS
+                   RETURNING VC-PTR(WS-CACHE-COUNT)
+               SET ADDRESS OF LK-TPL TO VC-PTR(WS-CACHE-COUNT)
+               MOVE WS-FILE-BUF(1:WS-TPL-LEN)
+                   TO LK-TPL(1:WS-TPL-LEN)
+           END-IF.
+
+      *> Text up to the next { is copied in one move; only a {
+      *> needs a closer look.
        COMPILE-LINE.
-           MOVE VIEW-LINE TO WS-LINE
-           IF FUNCTION TRIM(WS-LINE) = '@csrf'
-               PERFORM EMIT-CSRF
+           MOVE FUNCTION MIN(WS-REC-LEN, 1000) TO WS-LEN
+           PERFORM UNTIL WS-LEN = 0
+                   OR (LK-TPL(WS-POS + WS-LEN - 1:1) NOT = SPACE
+                   AND LK-TPL(WS-POS + WS-LEN - 1:1) NOT = X'0D')
+               SUBTRACT 1 FROM WS-LEN
+           END-PERFORM
+           IF WS-LEN = 0
                PERFORM APPEND-NEWLINE
                EXIT PARAGRAPH
            END-IF
-           PERFORM VARYING WS-LEN FROM 1000 BY -1
-                   UNTIL WS-LEN = 0
-                      OR WS-LINE(WS-LEN:1) NOT = SPACE
-           END-PERFORM
+           MOVE LK-TPL(WS-POS:WS-LEN) TO WS-LINE
+           PERFORM CHECK-CSRF
+           IF WS-I = 0
+               EXIT PARAGRAPH
+           END-IF
 
            MOVE 1 TO WS-I
            PERFORM UNTIL WS-I > WS-LEN
-               EVALUATE TRUE
-                   WHEN WS-LINE(WS-I:3) = '{!!'
-                       MOVE 'N' TO WS-ESCAPE
-                       PERFORM EMIT-RAW-TAG
-                   WHEN WS-LINE(WS-I:2) = '{{'
-                       MOVE 'Y' TO WS-ESCAPE
-                       PERFORM EMIT-ECHO-TAG
-                   WHEN OTHER
-                       PERFORM APPEND-CHAR
-                       ADD 1 TO WS-I
-               END-EVALUATE
+               COMPUTE WS-REST = WS-LEN - WS-I + 1
+               MOVE 0 TO WS-RUN
+               INSPECT WS-LINE(WS-I:WS-REST) TALLYING WS-RUN
+                   FOR CHARACTERS BEFORE INITIAL '{'
+               IF WS-RUN > 0
+                   MOVE WS-RUN TO WS-BUF-LEN
+                   PERFORM APPEND-RUN
+                   ADD WS-RUN TO WS-I
+               ELSE
+                   EVALUATE TRUE
+                       WHEN WS-LINE(WS-I:3) = '{!!'
+                           MOVE 'N' TO WS-ESCAPE
+                           PERFORM EMIT-RAW-TAG
+                       WHEN WS-LINE(WS-I:2) = '{{'
+                           MOVE 'Y' TO WS-ESCAPE
+                           PERFORM EMIT-ECHO-TAG
+                       WHEN OTHER
+                           MOVE 1 TO WS-BUF-LEN
+                           PERFORM APPEND-RUN
+                           ADD 1 TO WS-I
+                   END-EVALUATE
+               END-IF
            END-PERFORM
            PERFORM APPEND-NEWLINE.
+
+      *> A line that is only @csrf, indented or not, becomes the
+      *> token field. Sets WS-I to 0 when it did.
+       CHECK-CSRF.
+           MOVE 1 TO WS-I
+           PERFORM UNTIL WS-I > WS-LEN OR WS-LINE(WS-I:1) NOT = SPACE
+               ADD 1 TO WS-I
+           END-PERFORM
+           IF WS-LEN - WS-I + 1 = 5
+               IF WS-LINE(WS-I:5) = '@csrf'
+                   PERFORM EMIT-CSRF
+                   PERFORM APPEND-NEWLINE
+                   MOVE 0 TO WS-I
+               END-IF
+           END-IF.
 
        EMIT-ECHO-TAG.
            PERFORM VARYING WS-J FROM WS-I BY 1
                    UNTIL WS-J > WS-LEN OR WS-LINE(WS-J:2) = '}}'
            END-PERFORM
            IF WS-J > WS-LEN OR WS-J - WS-I < 3
-               PERFORM APPEND-CHAR
+               MOVE 1 TO WS-BUF-LEN
+               PERFORM APPEND-RUN
                ADD 1 TO WS-I
                EXIT PARAGRAPH
            END-IF
@@ -125,7 +241,8 @@
                    UNTIL WS-J > WS-LEN OR WS-LINE(WS-J:3) = '!!}'
            END-PERFORM
            IF WS-J > WS-LEN OR WS-J - WS-I < 4
-               PERFORM APPEND-CHAR
+               MOVE 1 TO WS-BUF-LEN
+               PERFORM APPEND-RUN
                ADD 1 TO WS-I
                EXIT PARAGRAPH
            END-IF
@@ -138,12 +255,13 @@
            PERFORM VARYING WS-K FROM 1 BY 1
                    UNTIL WS-K > VD-COUNT OR VD-KEY(WS-K) = WS-KEY
            END-PERFORM
-           IF WS-K > VD-COUNT OR VD-VALUE(WS-K) = SPACES
+           IF WS-K > VD-COUNT
                EXIT PARAGRAPH
            END-IF
-           MOVE FUNCTION LENGTH(
-                    FUNCTION TRIM(VD-VALUE(WS-K) TRAILING))
-               TO WS-VAL-LEN
+           MOVE VD-LEN(WS-K) TO WS-VAL-LEN
+           IF WS-VAL-LEN <= 0
+               EXIT PARAGRAPH
+           END-IF
            IF WS-ESCAPE = 'N'
                IF LK-OUT-LEN + WS-VAL-LEN <= WS-CAP
                    MOVE VD-VALUE(WS-K)(1:WS-VAL-LEN)
@@ -152,21 +270,29 @@
                END-IF
                EXIT PARAGRAPH
            END-IF
+      *>   e(), as htmlspecialchars with ENT_QUOTES does it.
            PERFORM VARYING WS-C FROM 1 BY 1 UNTIL WS-C > WS-VAL-LEN
                EVALUATE VD-VALUE(WS-K)(WS-C:1)
-                   WHEN '<'  MOVE '&lt;'   TO WS-BUF
-                   WHEN '>'  MOVE '&gt;'   TO WS-BUF
-                   WHEN '&'  MOVE '&amp;'  TO WS-BUF
-                   WHEN '"'  MOVE '&quot;' TO WS-BUF
+                   WHEN '<'
+                       MOVE '&lt;' TO WS-BUF
+                       MOVE 4 TO WS-BUF-LEN
+                   WHEN '>'
+                       MOVE '&gt;' TO WS-BUF
+                       MOVE 4 TO WS-BUF-LEN
+                   WHEN '&'
+                       MOVE '&amp;' TO WS-BUF
+                       MOVE 5 TO WS-BUF-LEN
+                   WHEN '"'
+                       MOVE '&quot;' TO WS-BUF
+                       MOVE 6 TO WS-BUF-LEN
+                   WHEN ''''
+                       MOVE '&#039;' TO WS-BUF
+                       MOVE 6 TO WS-BUF-LEN
                    WHEN OTHER
-                       MOVE VD-VALUE(WS-K)(WS-C:1) TO WS-BUF
+                       MOVE VD-VALUE(WS-K)(WS-C:1) TO WS-BUF(1:1)
+                       MOVE 1 TO WS-BUF-LEN
                END-EVALUATE
-               IF WS-BUF = SPACES
-                   MOVE 1 TO WS-BUF-LEN
-                   PERFORM APPEND-BUF-N
-               ELSE
-                   PERFORM APPEND-BUF
-               END-IF
+               PERFORM APPEND-BUF-N
            END-PERFORM.
 
        EMIT-CSRF.
@@ -180,10 +306,12 @@
            END-STRING
            PERFORM APPEND-BUF.
 
-       APPEND-CHAR.
-           IF LK-OUT-LEN < WS-CAP
-               ADD 1 TO LK-OUT-LEN
-               MOVE WS-LINE(WS-I:1) TO LK-OUT(LK-OUT-LEN:1)
+      *> Appends WS-BUF-LEN bytes of the line from WS-I.
+       APPEND-RUN.
+           IF LK-OUT-LEN + WS-BUF-LEN <= WS-CAP
+               MOVE WS-LINE(WS-I:WS-BUF-LEN)
+                   TO LK-OUT(LK-OUT-LEN + 1:WS-BUF-LEN)
+               ADD WS-BUF-LEN TO LK-OUT-LEN
            END-IF.
 
        APPEND-NEWLINE.

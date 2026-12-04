@@ -8,20 +8,20 @@
        COPY ROUTES.
        COPY MIDDLEWARE.
        COPY MW-CONTROL.
-       01  WS-R                       PIC 9(3).
-       01  WS-FOUND                   PIC 9(3).
-       01  WS-S                       PIC 9(2).
+       01  WS-R                       PIC S9(9) COMP-5.
+       01  WS-FOUND                   PIC S9(9) COMP-5.
+       01  WS-S                       PIC S9(9) COMP-5.
        01  WS-OK                      PIC X.
        01  WS-PATH-SEGS.
            05  WS-PATH-SEG OCCURS 8 TIMES PIC X(100).
        01  WS-PAT-SEGS.
            05  WS-PAT-SEG  OCCURS 8 TIMES PIC X(100).
        01  WS-PARAM-NAME              PIC X(100).
-       01  WS-PIPE-COUNT              PIC 9(2).
+       01  WS-PIPE-COUNT              PIC S9(9) COMP-5.
        01  WS-PIPELINE.
            05  WS-PIPE OCCURS 15 TIMES PIC X(30).
-       01  WS-P                       PIC 9(2).
-       01  WS-RAN                     PIC 9(2).
+       01  WS-P                       PIC S9(9) COMP-5.
+       01  WS-RAN                     PIC S9(9) COMP-5.
        01  WS-TARGET                  PIC X(30).
        01  WS-HALTED                  PIC X.
        01  WS-MSG                     PIC X(200).

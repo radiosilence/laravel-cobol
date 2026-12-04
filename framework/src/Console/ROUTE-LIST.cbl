@@ -16,11 +16,7 @@
 
        PROCEDURE DIVISION.
        MAIN-LINE.
-           INITIALIZE ROUTE-TABLE
-           INITIALIZE MIDDLEWARE-STACK
-           CALL 'APP-KERNEL'
-           CALL 'WEB-ROUTES'
-           CALL 'API-ROUTES'
+           CALL 'BOOTSTRAP'
 
            DISPLAY ' '
            PERFORM VARYING WS-R FROM 1 BY 1 UNTIL WS-R > RT-COUNT

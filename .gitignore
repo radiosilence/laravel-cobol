@@ -6,3 +6,4 @@
 !/storage/logs/.gitkeep
 /storage/framework/testing/*
 !/storage/framework/testing/.gitkeep
+/storage/framework/*.pid

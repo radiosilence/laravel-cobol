@@ -7,7 +7,10 @@ services:
   cobol:
     build:
       context: ..
-      dockerfile: benchmarks/cobol/Dockerfile
+      target: production
+    environment:
+      - APP_KEY=cobol:BENCHMARK
+    command: ["sh", "-c", "bash ./cobtisan migrate --seed && exec ./build/index"]
     cpus: 1
     mem_limit: 1g
 
@@ -16,13 +19,16 @@ services:
     cpus: 1
     mem_limit: 1g
 
+  # The COBOL toolchain image, which ships ab and curl.
   bench:
-    build: ./bench
+    build:
+      context: ..
+      target: toolchain
     depends_on:
       - cobol
       - laravel
     environment:
-      - N=${N:-2000}
+      - DURATION=${DURATION:-10}
       - C=${C:-10}
     volumes:
       - .:/bench

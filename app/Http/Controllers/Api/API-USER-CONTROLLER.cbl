@@ -11,8 +11,8 @@
        01  WS-ID-IN                   PIC X(100).
        01  WS-ID-ED                   PIC Z(8)9.
        01  WS-JSON                    PIC X(30000).
-       01  WS-PTR                     PIC 9(5).
-       01  WS-I                       PIC 9(3).
+       01  WS-PTR                     PIC S9(9) COMP-5.
+       01  WS-I                       PIC S9(9) COMP-5.
 
        LINKAGE SECTION.
        COPY REQUEST.
@@ -31,7 +31,6 @@
            CALL 'USER-MODEL' USING BY CONTENT 'ALL'
                                    BY REFERENCE MODEL-STATUS
                                    USER-RECORD USER-COLLECTION
-           MOVE SPACES TO WS-JSON
            MOVE 1 TO WS-PTR
            STRING '{"data":[' DELIMITED BY SIZE
                INTO WS-JSON WITH POINTER WS-PTR
@@ -48,7 +47,8 @@
            STRING ']}' DELIMITED BY SIZE
                INTO WS-JSON WITH POINTER WS-PTR
            END-STRING
-           CALL 'RESPONSE-JSON' USING RESPONSE WS-JSON.
+           CALL 'RESPONSE-JSON' USING RESPONSE
+                                      WS-JSON(1:WS-PTR - 1).
 
       *> GET /api/users/{id}
        SHOW-ACTION.
@@ -70,7 +70,6 @@
                MOVE 404 TO RES-STATUS
                EXIT PARAGRAPH
            END-IF
-           MOVE SPACES TO WS-JSON
            MOVE 1 TO WS-PTR
            STRING '{"data":' DELIMITED BY SIZE
                INTO WS-JSON WITH POINTER WS-PTR
@@ -79,7 +78,8 @@
            STRING '}' DELIMITED BY SIZE
                INTO WS-JSON WITH POINTER WS-PTR
            END-STRING
-           CALL 'RESPONSE-JSON' USING RESPONSE WS-JSON.
+           CALL 'RESPONSE-JSON' USING RESPONSE
+                                      WS-JSON(1:WS-PTR - 1).
 
        APPEND-USER-JSON.
            MOVE USER-ID TO WS-ID-ED

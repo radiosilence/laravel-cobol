@@ -1,4 +1,5 @@
 #!/bin/sh
+# Development entrypoint: the source is mounted at /app.
 set -e
 cd /app
 
@@ -12,8 +13,5 @@ fi
 bash ./cobtisan build
 bash ./cobtisan migrate --seed
 
-echo ""
-echo "  INFO  Server running on [http://localhost:8000]."
-echo "        Or at the next scheduled batch window, whichever comes first."
-echo ""
-exec lighttpd -D -f /app/docker/lighttpd.conf
+# The Octane master becomes PID 1, so docker stop's SIGTERM drains it.
+exec ./build/index

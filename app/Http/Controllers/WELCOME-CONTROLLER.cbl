@@ -26,7 +26,7 @@
            GOBACK.
 
        INDEX-ACTION.
-           INITIALIZE VIEW-DATA
+           MOVE 0 TO VD-COUNT
            CALL 'ENV' USING BY CONTENT 'APP_NAME'
                             BY REFERENCE WS-APP-NAME
            MOVE FUNCTION CURRENT-DATE TO WS-NOW

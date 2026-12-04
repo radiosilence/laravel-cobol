@@ -3,5 +3,5 @@ build
 .env
 database/data/*
 storage/logs/*
-storage/framework/testing/*
+storage/framework/*
 benchmarks/RESULTS.md

@@ -1,18 +1,12 @@
       *> public/INDEX.cbl - the front controller.
       *>
-      *> Laravel:  $app->handleRequest(Request::capture());
-      *> Us:       the following.
+      *> Laravel:  php artisan octane:start
+      *> Us:       build/index, which starts the Octane server in
+      *>           framework/src/Server and serves until SIGTERM.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. FRONT-CONTROLLER.
 
-       DATA DIVISION.
-       WORKING-STORAGE SECTION.
-       COPY REQUEST.
-       COPY RESPONSE.
-
        PROCEDURE DIVISION.
        MAIN-LINE.
-           CALL 'REQUEST-CAPTURE' USING REQUEST
-           CALL 'HTTP-KERNEL'     USING REQUEST RESPONSE
-           CALL 'RESPONSE-SEND'   USING RESPONSE
+           CALL 'HTTP-SERVER'
            STOP RUN.

@@ -1,7 +1,7 @@
 # tests/TestCase.sh - a tiny Pest, in uppercase.
 #
-# Requests run straight through build/index with a CGI
-# environment, so the tests need no web server.
+# cobtisan test starts an Octane server on its own port and a
+# test database; requests go to it over HTTP at $TEST_URL.
 
 PASSED=0
 FAILED=0
@@ -12,19 +12,30 @@ RESPONSE_BODY=""
 CURRENT_TEST=""
 CURRENT_OK=1
 
+_parse() {  # _parse RAW: splits the first response in RAW
+    RESPONSE_RAW="$1"
+    RESPONSE_HEADERS="$(printf '%s\n' "$1" | sed '/^$/q')"
+    RESPONSE_BODY="$(printf '%s\n' "$1" | sed '1,/^$/d')"
+    RESPONSE_STATUS="$(printf '%s\n' "$RESPONSE_HEADERS" | sed -n '1s/^HTTP\/1\.[01] \([0-9]*\).*/\1/p')"
+}
+
 _request() {  # _request METHOD URI [BODY] [RACF-USER]
-    local method="$1" uri="$2" body="${3:-}" racf="${4:-}" raw
-    raw="$(printf '%s' "$body" | \
-        REQUEST_METHOD="$method" REQUEST_URI="$uri" \
-        CONTENT_LENGTH="${#body}" HTTP_X_RACF_USER="$racf" \
-        ./build/index)"
-    RESPONSE_HEADERS="$(printf '%s\n' "$raw" | sed '/^$/q')"
-    RESPONSE_BODY="$(printf '%s\n' "$raw" | sed '1,/^$/d')"
-    RESPONSE_STATUS="$(printf '%s\n' "$RESPONSE_HEADERS" | sed -n 's/^Status: \([0-9]*\).*/\1/p')"
+    local method="$1" uri="$2" body="${3:-}" racf="${4:-}" args=()
+    [ -n "$racf" ] && args+=(-H "X-RACF-User: $racf")
+    [ "$method" = POST ] && args+=(--data-binary "$body")
+    _parse "$(curl -s -i -X "$method" "${args[@]}" "$TEST_URL$uri" | tr -d '\r')"
 }
 
 get()  { _request GET "$1" "" "${2:-}"; }
 post() { _request POST "$1" "$2"; }
+
+# raw BYTES: writes BYTES (printf escapes allowed) to a fresh
+# connection and reads until the server closes it.
+raw() {
+    _parse "$(timeout 5 bash -c \
+        'exec 3<>"/dev/tcp/127.0.0.1/$1"; printf "$2" >&3; cat <&3' \
+        _ "${TEST_URL##*:}" "$1" | tr -d '\r')"
+}
 
 it() {
     _finish_test
@@ -65,6 +76,16 @@ assert_dont_see() {
 
 assert_header() {
     printf '%s' "$RESPONSE_HEADERS" | grep -qF -- "$1" || _fail "Expected header [$1]."
+}
+
+assert_no_header() {
+    printf '%s' "$RESPONSE_HEADERS" | grep -qiF -- "$1" && _fail "Did not expect header [$1]." || true
+}
+
+assert_statuses() {  # assert_statuses "200 404": every status line in the stream, in order
+    local got
+    got="$(printf '%s' "$RESPONSE_RAW" | grep -aoE 'HTTP/1\.1 [0-9]{3}' | cut -d' ' -f2 | tr '\n' ' ')"
+    [ "${got% }" = "$1" ] || _fail "Expected statuses [$1], got [${got% }]."
 }
 
 test_summary() {

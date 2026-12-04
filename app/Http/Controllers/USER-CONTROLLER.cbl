@@ -18,11 +18,11 @@
        01  WS-ID-TXT                  PIC X(9).
        01  WS-COUNT-ED                PIC ZZ9.
        01  WS-COUNT-TXT               PIC X(3).
-       01  WS-I                       PIC 9(3).
+       01  WS-I                       PIC S9(9) COMP-5.
        01  WS-ROW                     PIC X(1000).
-       01  WS-ROW-LEN                 PIC 9(6).
+       01  WS-ROW-LEN                 PIC S9(9) COMP-5.
        01  WS-ROWS                    PIC X(16000).
-       01  WS-ROWS-LEN                PIC 9(5).
+       01  WS-ROWS-LEN                PIC S9(9) COMP-5.
        01  WS-NAME                    PIC X(200).
        01  WS-EMAIL                   PIC X(200).
        01  WS-MSG                     PIC X(200).
@@ -56,13 +56,10 @@
            MOVE 0 TO WS-ROWS-LEN
            PERFORM VARYING WS-I FROM 1 BY 1 UNTIL WS-I > UC-COUNT
                MOVE UC-ITEM(WS-I) TO USER-RECORD
-               INITIALIZE ROW-DATA
+               MOVE 0 TO VD-COUNT OF ROW-DATA
                PERFORM SHARE-USER-ROW
-               MOVE SPACES TO WS-ROW
-               MOVE 0 TO WS-ROW-LEN
                CALL 'VIEW-COMPILE' USING BY CONTENT 'users._row'
-                                        
-           BY REFERENCE ROW-DATA WS-ROW WS-ROW-LEN
+                   BY REFERENCE ROW-DATA WS-ROW WS-ROW-LEN
                IF WS-ROWS-LEN + WS-ROW-LEN <= 16000
                    MOVE WS-ROW(1:WS-ROW-LEN)
                        TO WS-ROWS(WS-ROWS-LEN + 1:WS-ROW-LEN)
@@ -72,7 +69,7 @@
 
            MOVE UC-COUNT TO WS-COUNT-ED
            MOVE FUNCTION TRIM(WS-COUNT-ED) TO WS-COUNT-TXT
-           INITIALIZE VIEW-DATA
+           MOVE 0 TO VD-COUNT OF VIEW-DATA
            CALL 'VIEW-SET' USING VIEW-DATA BY CONTENT 'COUNT'
                                  WS-COUNT-TXT
            CALL 'VIEW-SET' USING VIEW-DATA BY CONTENT 'ROWS' WS-ROWS
@@ -126,7 +123,7 @@
                EXIT PARAGRAPH
            END-IF
 
-           INITIALIZE VIEW-DATA
+           MOVE 0 TO VD-COUNT OF VIEW-DATA
            MOVE USER-ID TO WS-ID-ED
            MOVE FUNCTION TRIM(WS-ID-ED) TO WS-ID-TXT
            CALL 'VIEW-SET' USING VIEW-DATA BY CONTENT 'USER-ID'
