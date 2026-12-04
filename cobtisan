@@ -299,6 +299,7 @@ cmd_test() {
     export DB_DATABASE=storage/framework/testing
     export OCTANE_PORT="${TEST_PORT:-18000}" COBTANE_WORKERS=2
     export COBTANE_REQUEST_TIMEOUT=1
+    export RACF_ALLOWED_USER=IBMUSER RACF_PASSWORD="CORRECT HORSE BATTERY STAPLE"
     cmd_fresh --seed >/dev/null
     mkdir -p storage/logs storage/framework
     ./build/index 2>storage/logs/cobtane-test.log &

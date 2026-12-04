@@ -19,9 +19,9 @@ _parse() {  # _parse RAW: splits the first response in RAW
     RESPONSE_STATUS="$(printf '%s\n' "$RESPONSE_HEADERS" | sed -n '1s/^HTTP\/1\.[01] \([0-9]*\).*/\1/p')"
 }
 
-_request() {  # _request METHOD URI [BODY] [RACF-USER]
+_request() {  # _request METHOD URI [BODY] [USER:PASSWORD]
     local method="$1" uri="$2" body="${3:-}" racf="${4:-}" args=()
-    [ -n "$racf" ] && args+=(-H "X-RACF-User: $racf")
+    [ -n "$racf" ] && args+=(-u "$racf")
     [ -n "${CSRF_COOKIE:-}" ] && args+=(-H "Cookie: $CSRF_COOKIE")
     [ "$method" = POST ] && args+=(--data-binary "$body")
     _parse "$(curl -s -i -X "$method" "${args[@]}" "$TEST_URL$uri" | tr -d '\r')"

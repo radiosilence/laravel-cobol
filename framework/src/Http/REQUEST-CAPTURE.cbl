@@ -1,7 +1,7 @@
       *> Request::capture() - normalizes what HTTP-PARSER read: the
-      *> method in uppercase, no trailing slash, the RACF user from
-      *> its header, and the query string and form fields decoded
-      *> into REQ-INPUT.
+      *> method in uppercase, no trailing slash, and the query
+      *> string and form fields decoded into REQ-INPUT. The RACF
+      *> user stays blank until AUTH has checked a password.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. REQUEST-CAPTURE.
 
@@ -37,9 +37,7 @@
            INSPECT REQ-METHOD CONVERTING WS-LOWER TO WS-UPPER
            PERFORM STRIP-TRAILING-SLASH
 
-           CALL 'REQUEST-HEADER' USING REQUEST BY CONTENT 'X-RACF-USER'
-                                       BY REFERENCE REQ-RACF-USER
-           INSPECT REQ-RACF-USER CONVERTING WS-LOWER TO WS-UPPER
+           MOVE SPACES TO REQ-RACF-USER
 
            MOVE 0 TO REQ-INPUT-COUNT
            IF REQ-QUERY NOT = SPACES

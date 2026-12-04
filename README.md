@@ -195,7 +195,7 @@ Every middleware gets called twice: once `BEFORE` the controller and once `AFTER
            GOBACK.
 ```
 
-Built in: `AUTH` (RACF-compatible: send `X-RACF-User: IBMUSER`), `VERIFY-CSRF-TOKEN` (`@csrf` works in Blade) and `MAINFRAME-HEADERS`.
+Built in: `AUTH` (RACF-compatible, as z/OSMF does it: HTTP Basic with `RACF_ALLOWED_USER` and its `RACF_PASSWORD` phrase), `VERIFY-CSRF-TOKEN` (`@csrf` works in Blade) and `MAINFRAME-HEADERS`.
 
 ### Blade
 
@@ -338,6 +338,7 @@ z/OS is our Forge, but while the mainframe is with sales there is a `Dockerfile`
 docker build --target production -t my-app .
 docker run -p 8000:8000 \
   -e APP_KEY="$(./cobtisan key:generate --show)" \
+  -e RACF_PASSWORD='a phrase of 14 to 100 characters' \
   -v my-app-data:/app/database/data \
   my-app
 ```
@@ -388,7 +389,7 @@ Laravel for COBOL is currently in **early development**. While some features are
 | Middleware                       | ✅ Shipped            |
 | Eloquent ORM (VSAM driver)       | ✅ Shipped            |
 | Blade templating (`{{ }}`, `@csrf`) | ✅ Shipped         |
-| RACF-compatible authentication   | ✅ Shipped, loosely   |
+| RACF-compatible authentication   | ✅ Shipped, tightly   |
 | Eloquent ORM (DB2 driver)        | 🤖 Agent assigned      |
 | `@foreach`, `@if`                | 🤖 Agent assigned      |
 | `make:model`                     | ✅ Shipped             |
