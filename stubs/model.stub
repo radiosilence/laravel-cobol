@@ -33,7 +33,9 @@
 
        WORKING-STORAGE SECTION.
        01  WS-FS                      PIC XX.
+       01  WS-IO-FS                   PIC XX.
        01  WS-PATH                    PIC X(200).
+       01  WS-LOCK-FD                 PIC S9(9) COMP-5.
        01  WS-DB-DIR                  PIC X(150).
        01  WS-EOF                     PIC X.
        01  WS-MAX-ID                  PIC 9(9).
@@ -53,12 +55,25 @@
        MAIN-LINE.
            MOVE LK-OP TO WS-OP
            PERFORM RESOLVE-CONNECTION
+           IF WS-OP = 'CREATE'
+               CALL 'DB-LOCK' USING WS-PATH BY CONTENT 'EXCLUSIVE'
+                                    BY REFERENCE WS-LOCK-FD
+           ELSE
+               CALL 'DB-LOCK' USING WS-PATH BY CONTENT 'SHARED'
+                                    BY REFERENCE WS-LOCK-FD
+           END-IF
+           IF WS-LOCK-FD < 0
+               MOVE '9L' TO MODEL-STATUS
+               GOBACK
+           END-IF
            EVALUATE WS-OP
                WHEN 'FIND'   PERFORM OP-FIND
                WHEN 'ALL'    PERFORM OP-ALL
                WHEN 'CREATE' PERFORM OP-CREATE
                WHEN OTHER    MOVE '9X' TO WS-FS
            END-EVALUATE
+           CALL 'DB-LOCK' USING WS-PATH BY CONTENT 'RELEASE'
+                                BY REFERENCE WS-LOCK-FD
            MOVE WS-FS TO MODEL-STATUS
            GOBACK.
 
@@ -84,12 +99,9 @@
                KEY IS MF-ID
                INVALID KEY CONTINUE
            END-READ
-           IF WS-FS = '00'
-               CLOSE MODEL-FILE
-           ELSE
-               CLOSE MODEL-FILE
-               MOVE '23' TO WS-FS
-           END-IF.
+           MOVE WS-FS TO WS-IO-FS
+           CLOSE MODEL-FILE
+           MOVE WS-IO-FS TO WS-FS.
 
        OP-ALL.
            MOVE 0 TO {{ NAME }}-COUNT
@@ -97,6 +109,7 @@
            IF WS-FS NOT = '00'
                EXIT PARAGRAPH
            END-IF
+           MOVE '00' TO WS-IO-FS
            MOVE 'N' TO WS-EOF
            PERFORM UNTIL WS-EOF = 'Y' OR {{ NAME }}-COUNT >= 100
                READ MODEL-FILE NEXT RECORD INTO {{ NAME }}-RECORD
@@ -107,9 +120,13 @@
                        MOVE {{ NAME }}-RECORD
                            TO {{ NAME }}-ITEM(WS-N)
                END-READ
+               IF WS-FS(1:1) NOT = '0' AND WS-FS NOT = '10'
+                   MOVE WS-FS TO WS-IO-FS
+                   MOVE 'Y' TO WS-EOF
+               END-IF
            END-PERFORM
            CLOSE MODEL-FILE
-           MOVE '00' TO WS-FS.
+           MOVE WS-IO-FS TO WS-FS.
 
        OP-CREATE.
            OPEN I-O MODEL-FILE
@@ -127,6 +144,12 @@
                            MOVE MF-ID TO WS-MAX-ID
                        END-IF
                END-READ
+               IF WS-FS(1:1) NOT = '0' AND WS-FS NOT = '10'
+                   MOVE WS-FS TO WS-IO-FS
+                   CLOSE MODEL-FILE
+                   MOVE WS-IO-FS TO WS-FS
+                   EXIT PARAGRAPH
+               END-IF
            END-PERFORM
            COMPUTE {{ NAME }}-ID = WS-MAX-ID + 1
            MOVE FUNCTION CURRENT-DATE TO WS-NOW
@@ -139,4 +162,8 @@
            WRITE MODEL-FILE-REC
                INVALID KEY CONTINUE
            END-WRITE
-           CLOSE MODEL-FILE.
+           MOVE WS-FS TO WS-IO-FS
+           CLOSE MODEL-FILE
+           IF WS-IO-FS NOT = '00'
+               MOVE WS-IO-FS TO WS-FS
+           END-IF.

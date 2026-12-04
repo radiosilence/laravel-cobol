@@ -47,6 +47,12 @@
        78  EMFILE                     VALUE 24.
        78  EADDRINUSE                 VALUE 98.
 
+      *>   O_RDWR + O_CREAT + O_CLOEXEC, and mode 0640, for DB-LOCK
+       78  LOCK-FILE-FLAGS            VALUE 524354.
+       78  LOCK-FILE-MODE             VALUE 416.
+       78  LOCK-SH                    VALUE 1.
+       78  LOCK-EX                    VALUE 2.
+
        78  CLOCK-REALTIME             VALUE 0.
        78  CLOCK-MONOTONIC            VALUE 1.
        78  RLIMIT-NOFILE              VALUE 7.

@@ -10,7 +10,7 @@
       *>
       *> MODEL-STATUS is a real VSAM file status: '00' is fine,
       *> '23' is ModelNotFoundException, '35' means you forgot
-      *> to run cobtisan migrate.
+      *> to run cobtisan migrate, '9L' means DB-LOCK failed.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. USER-MODEL.
 
@@ -32,7 +32,9 @@
 
        WORKING-STORAGE SECTION.
        01  WS-FS                      PIC XX.
+       01  WS-IO-FS                   PIC XX.
        01  WS-PATH                    PIC X(200).
+       01  WS-LOCK-FD                 PIC S9(9) COMP-5.
        01  WS-DB-DIR                  PIC X(150).
        01  WS-EOF                     PIC X.
        01  WS-MAX-ID                  PIC 9(9).
@@ -50,12 +52,25 @@
        MAIN-LINE.
            MOVE LK-OP TO WS-OP
            PERFORM RESOLVE-CONNECTION
+           IF WS-OP = 'CREATE'
+               CALL 'DB-LOCK' USING WS-PATH BY CONTENT 'EXCLUSIVE'
+                                    BY REFERENCE WS-LOCK-FD
+           ELSE
+               CALL 'DB-LOCK' USING WS-PATH BY CONTENT 'SHARED'
+                                    BY REFERENCE WS-LOCK-FD
+           END-IF
+           IF WS-LOCK-FD < 0
+               MOVE '9L' TO MODEL-STATUS
+               GOBACK
+           END-IF
            EVALUATE WS-OP
                WHEN 'FIND'   PERFORM OP-FIND
                WHEN 'ALL'    PERFORM OP-ALL
                WHEN 'CREATE' PERFORM OP-CREATE
                WHEN OTHER    MOVE '9X' TO WS-FS
            END-EVALUATE
+           CALL 'DB-LOCK' USING WS-PATH BY CONTENT 'RELEASE'
+                                BY REFERENCE WS-LOCK-FD
            MOVE WS-FS TO MODEL-STATUS
            GOBACK.
 
@@ -81,19 +96,19 @@
                KEY IS UF-ID
                INVALID KEY CONTINUE
            END-READ
-           IF WS-FS = '00'
-               CLOSE USERS-FILE
-           ELSE
-               CLOSE USERS-FILE
-               MOVE '23' TO WS-FS
-           END-IF.
+           MOVE WS-FS TO WS-IO-FS
+           CLOSE USERS-FILE
+           MOVE WS-IO-FS TO WS-FS.
 
+      *> A read that fails for any reason but the end of the file
+      *> stops the loop with its status, rather than repeating.
        OP-ALL.
            MOVE 0 TO UC-COUNT
            OPEN INPUT USERS-FILE
            IF WS-FS NOT = '00'
                EXIT PARAGRAPH
            END-IF
+           MOVE '00' TO WS-IO-FS
            MOVE 'N' TO WS-EOF
            PERFORM UNTIL WS-EOF = 'Y' OR UC-COUNT >= 100
                READ USERS-FILE NEXT RECORD INTO USER-RECORD
@@ -102,10 +117,16 @@
                        ADD 1 TO UC-COUNT
                        MOVE USER-RECORD TO UC-ITEM(UC-COUNT)
                END-READ
+               IF WS-FS(1:1) NOT = '0' AND WS-FS NOT = '10'
+                   MOVE WS-FS TO WS-IO-FS
+                   MOVE 'Y' TO WS-EOF
+               END-IF
            END-PERFORM
            CLOSE USERS-FILE
-           MOVE '00' TO WS-FS.
+           MOVE WS-IO-FS TO WS-FS.
 
+      *> The status of the WRITE is kept, because the CLOSE after it
+      *> sets WS-FS again and would report a failed insert as '00'.
        OP-CREATE.
            OPEN I-O USERS-FILE
            IF WS-FS NOT = '00'
@@ -122,6 +143,12 @@
                            MOVE UF-ID TO WS-MAX-ID
                        END-IF
                END-READ
+               IF WS-FS(1:1) NOT = '0' AND WS-FS NOT = '10'
+                   MOVE WS-FS TO WS-IO-FS
+                   CLOSE USERS-FILE
+                   MOVE WS-IO-FS TO WS-FS
+                   EXIT PARAGRAPH
+               END-IF
            END-PERFORM
            COMPUTE USER-ID = WS-MAX-ID + 1
            MOVE FUNCTION CURRENT-DATE TO WS-NOW
@@ -134,4 +161,8 @@
            WRITE USERS-FILE-REC
                INVALID KEY CONTINUE
            END-WRITE
-           CLOSE USERS-FILE.
+           MOVE WS-FS TO WS-IO-FS
+           CLOSE USERS-FILE
+           IF WS-IO-FS NOT = '00'
+               MOVE WS-IO-FS TO WS-FS
+           END-IF.

@@ -52,6 +52,10 @@
            CALL 'USER-MODEL' USING BY CONTENT 'ALL'
                                    BY REFERENCE MODEL-STATUS
                                    USER-RECORD USER-COLLECTION
+           IF MODEL-STATUS NOT = '00'
+               PERFORM DATASET-FAILED
+               EXIT PARAGRAPH
+           END-IF
            MOVE SPACES TO WS-ROWS
            MOVE 0 TO WS-ROWS-LEN
            PERFORM VARYING WS-I FROM 1 BY 1 UNTIL WS-I > UC-COUNT
@@ -111,7 +115,11 @@
            CALL 'USER-MODEL' USING BY CONTENT 'FIND'
                                    BY REFERENCE MODEL-STATUS
                                    USER-RECORD
-           IF MODEL-STATUS NOT = '00'
+           IF MODEL-STATUS NOT = '00' AND NOT = '23'
+               PERFORM DATASET-FAILED
+               EXIT PARAGRAPH
+           END-IF
+           IF MODEL-STATUS = '23'
                MOVE SPACES TO WS-MSG
                STRING 'No query results for model [USER-MODEL] '
                       FUNCTION TRIM(WS-ID-IN)
@@ -183,3 +191,11 @@
                   DELIMITED BY SIZE INTO WS-URL
            END-STRING
            CALL 'RESPONSE-REDIRECT' USING RESPONSE WS-URL.
+
+       DATASET-FAILED.
+           MOVE SPACES TO WS-MSG
+           STRING 'USERS dataset unavailable, VSAM status '
+                  MODEL-STATUS DELIMITED BY SIZE INTO WS-MSG
+           END-STRING
+           CALL 'ABEND' USING BY CONTENT 'S013'
+                              BY REFERENCE WS-MSG RESPONSE.

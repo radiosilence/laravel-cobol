@@ -57,3 +57,13 @@ it "ships livewire for 3270 terminals"
     get /users/1
     assert_see "Livewire for 3270 and 5250 terminals"
     assert_see "data-pf=\"exit\""
+
+it "keeps every user when several are created at once"
+    for i in $(seq 1 12); do
+        curl -s -o /dev/null --data-binary "_token=$(dotenv APP_KEY)&name=Clone+$i&email=clone$i%40example.com" "$TEST_URL/users" &
+    done
+    wait
+    get /users
+    for i in $(seq 1 12); do
+        assert_see "clone$i@example.com"
+    done
