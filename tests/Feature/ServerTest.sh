@@ -85,9 +85,13 @@ it "reloads the workers on SIGHUP without dropping requests"
     get /up
     assert_status 200
 
+it "answers to Laravel Octane's commands"
+    bash ./cobtisan octane:status >/dev/null || _fail "Expected octane:status to find the test server."
+    bash ./cobtisan cobtane:start --no-such-option >/dev/null 2>&1 && _fail "Expected an unknown option to be refused."
+
 it "finishes requests in flight when it is told to stop"
     port=$(( ${TEST_URL##*:} + 1 ))
-    OCTANE_PORT=$port OCTANE_WORKERS=1 ./build/index 2>/dev/null &
+    bash ./cobtisan octane:start --port=$port --workers 1 2>/dev/null &
     drain_pid=$!
     for _ in $(seq 1 50); do curl -sf -o /dev/null "http://127.0.0.1:$port/up" && break; sleep 0.1; done
     exec 4<>"/dev/tcp/127.0.0.1/$port"

@@ -1,6 +1,6 @@
 # tests/TestCase.sh - a tiny Pest, in uppercase.
 #
-# cobtisan test starts an Octane server on its own port and a
+# cobtisan test starts a Cobtane server on its own port and a
 # test database; requests go to it over HTTP at $TEST_URL.
 
 PASSED=0

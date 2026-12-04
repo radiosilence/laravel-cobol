@@ -105,23 +105,23 @@ cmd_build() {
     fi
     printf "  ${G}IGYSC0000-I %d program(s) compiled. RC=0${N}\n\n" "$compiled"
     local pid
-    if pid="$(octane_pid)"; then
+    if pid="$(cobtane_pid)"; then
         if [ $master_changed -eq 1 ]; then
-            printf "  ${Y}The Octane master changed. Restart the server to run it.${N}\n\n"
+            printf "  ${Y}The Cobtane master changed. Restart the server to run it.${N}\n\n"
         fi
         kill -HUP "$pid"
-        info "Reloading the Octane workers."
+        info "Reloading the Cobtane workers."
     fi
 }
 
-octane_port() { local p; p="$(dotenv OCTANE_PORT)"; printf '%s' "${p:-8000}"; }
+cobtane_port() { local p; p="$(dotenv OCTANE_PORT)"; printf '%s' "${p:-8000}"; }
 
 # The master's PID, if one is serving OCTANE_PORT here. The PID file
 # can outlive its process, and in a new container the number can
 # belong to something else, so the command line has to match too.
-octane_pid() {
+cobtane_pid() {
     local f pid
-    f="storage/framework/octane-$(octane_port).pid"
+    f="storage/framework/cobtane-$(cobtane_port).pid"
     [ -f "$f" ] || return 1
     pid="$(cat "$f")"
     [ -r "/proc/$pid/cmdline" ] || return 1
@@ -129,13 +129,53 @@ octane_pid() {
     printf '%s' "$pid"
 }
 
-cmd_octane_signal() {  # cmd_octane_signal HUP|TERM
+# Takes Laravel Octane's octane:start options, so its command lines
+# work here too. Options that only make sense for PHP are ignored.
+cmd_cobtane_start() {
+    local opt val
+    while [ $# -gt 0 ]; do
+        opt="${1%%=*}" val="${1#*=}"
+        case "$opt" in
+            --host|--port|--workers|--max-requests|--server|--task-workers|--rpc-host|--rpc-port|--admin-port|--rr-config|--caddyfile|--log-level)
+                if [ "$opt" = "$1" ]; then
+                    val="${2:-}"
+                    [ $# -gt 1 ] && shift
+                fi
+                [ -n "$val" ] || fail "The \"$opt\" option requires a value." ;;
+        esac
+        case "$opt" in
+            --host)         export OCTANE_HOST="$val" ;;
+            --port)         export OCTANE_PORT="$val" ;;
+            --workers)      [ "$val" = auto ] || export COBTANE_WORKERS="$val" ;;
+            --max-requests) export COBTANE_MAX_REQUESTS="$val" ;;
+            --watch|--poll)
+                printf "  ${D}%s: run ./cobtisan build after a change. By hand, as is tradition.${N}\n" "$opt" ;;
+            --server|--task-workers|--rpc-host|--rpc-port|--admin-port|--rr-config|--caddyfile|--log-level|--https|--http-redirect)
+                printf "  ${D}%s does not apply to COBOL. Ignored.${N}\n" "$opt" ;;
+            *) fail "The \"$1\" option does not exist." ;;
+        esac
+        shift
+    done
+    exec ./build/index
+}
+
+cmd_cobtane_status() {
     local pid
-    pid="$(octane_pid)" || fail "No Octane server is running on port $(octane_port)."
+    if pid="$(cobtane_pid)"; then
+        info "Cobtane server is running (PID $pid, port $(cobtane_port))."
+    else
+        info "Cobtane server is not running."
+        return 1
+    fi
+}
+
+cmd_cobtane_signal() {  # cmd_cobtane_signal HUP|TERM
+    local pid
+    pid="$(cobtane_pid)" || fail "No Cobtane server is running on port $(cobtane_port)."
     kill -"$1" "$pid"
     case "$1" in
-        HUP)  info "Reloading the Octane workers." ;;
-        TERM) info "Draining the Octane workers." ;;
+        HUP)  info "Reloading the Cobtane workers." ;;
+        TERM) info "Draining the Cobtane workers." ;;
     esac
 }
 
@@ -257,17 +297,17 @@ cmd_lint() {
 cmd_test() {
     cmd_build >/dev/null
     export DB_DATABASE=storage/framework/testing
-    export OCTANE_PORT="${TEST_PORT:-18000}" OCTANE_WORKERS=2
-    export OCTANE_REQUEST_TIMEOUT=1
+    export OCTANE_PORT="${TEST_PORT:-18000}" COBTANE_WORKERS=2
+    export COBTANE_REQUEST_TIMEOUT=1
     cmd_fresh --seed >/dev/null
     mkdir -p storage/logs storage/framework
-    ./build/index 2>storage/logs/octane-test.log &
+    ./build/index 2>storage/logs/cobtane-test.log &
     SERVER_PID=$!
     trap 'kill -TERM $SERVER_PID 2>/dev/null; wait $SERVER_PID 2>/dev/null' EXIT
     TEST_URL="http://127.0.0.1:$OCTANE_PORT"
     for _ in $(seq 1 50); do
         curl -sf -o /dev/null "$TEST_URL/up" && break
-        kill -0 $SERVER_PID 2>/dev/null || fail "The test server did not start. See storage/logs/octane-test.log."
+        kill -0 $SERVER_PID 2>/dev/null || fail "The test server did not start. See storage/logs/cobtane-test.log."
         sleep 0.1
     done
     set +e +o pipefail
@@ -285,11 +325,11 @@ cmd_about() {
     dots "Application Name" "$(dotenv APP_NAME)"
     dots "Environment" "$(dotenv APP_ENV)"
     dots "Compiler" "$(cobc --version | head -1)"
-    dots "Web Server" "Octane (COBOL, epoll, HTTP/1.1)"
-    local workers; workers="$(dotenv OCTANE_WORKERS)"
+    dots "Web Server" "Cobtane (COBOL, epoll, HTTP/1.1)"
+    local workers; workers="$(dotenv COBTANE_WORKERS)"
     dots "Workers" "${workers:-one per CPU}"
-    if pid="$(octane_pid)"; then
-        dots "Server" "${G}RUNNING${N} (PID $pid, port $(octane_port))"
+    if pid="$(cobtane_pid)"; then
+        dots "Server" "${G}RUNNING${N} (PID $pid, port $(cobtane_port))"
     else
         dots "Server" "${D}STOPPED${N}"
     fi
@@ -308,7 +348,7 @@ cmd_list() {
     ./cobtisan <command> [arguments]
 
   ${Y}Available commands:${N}
-    ${G}serve${N}               Start the server (Docker on the host, Octane inside it)
+    ${G}serve${N}               Start the server (Docker on the host, Cobtane inside it)
     ${G}down${N}                Stop it
     ${G}about${N}               Display basic information about your application
     ${G}benchmark${N}           Race against Laravel (PHP) on a \$5 VPS budget (on the host)
@@ -323,9 +363,11 @@ cmd_list() {
     ${G}make:controller${N}     Create a new controller program
     ${G}make:middleware${N}     Create a new middleware program
     ${G}make:model${N}          Create a new model, record and collection [-m]
-  ${Y}octane${N}
-    ${G}octane:reload${N}       Replace the workers, re-reading .env and the modules
-    ${G}octane:stop${N}         Drain the workers and stop the server
+  ${Y}cobtane${N}
+    ${G}cobtane:start${N}       Start the server here [--workers= --max-requests= --host= --port=]
+    ${G}cobtane:reload${N}      Replace the workers, re-reading .env and the modules
+    ${G}cobtane:status${N}      Say whether the server is running
+    ${G}cobtane:stop${N}        Drain the workers and stop the server
   ${Y}migrate${N}
     ${G}migrate${N}             Run the database migrations [--seed]
     ${G}migrate:fresh${N}       Drop all datasets and re-run all migrations [--seed]
@@ -349,9 +391,11 @@ case "${1:-list}" in
     lint)             cmd_lint ;;
     test)             cmd_test ;;
     about)            cmd_about ;;
-    serve|octane:start) exec ./build/index ;;
-    octane:reload)    cmd_octane_signal HUP ;;
-    octane:stop)      cmd_octane_signal TERM ;;
+    serve)            exec ./build/index ;;
+    cobtane:start|octane:start)   shift; cmd_cobtane_start "$@" ;;
+    cobtane:reload|octane:reload) cmd_cobtane_signal HUP ;;
+    cobtane:status|octane:status) cmd_cobtane_status ;;
+    cobtane:stop|octane:stop)     cmd_cobtane_signal TERM ;;
     list|help|-h|--help) cmd_list ;;
     *) fail "Command \"$1\" is not defined. Have you tried turning the mainframe off and on again?" ;;
 esac

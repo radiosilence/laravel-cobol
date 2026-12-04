@@ -1,7 +1,7 @@
-      *> Laravel Octane, for COBOL. The master process binds the
-      *> port, starts the workers, restarts the ones that end, and
-      *> drains them all on SIGTERM. In JES2 terms, this is JES and
-      *> the workers are its initiators.
+      *> Cobtane, Laravel Octane for COBOL. The master process
+      *> binds the port, starts the workers, restarts the ones that
+      *> end, and drains them all on SIGTERM. In JES2 terms, this is
+      *> JES and the workers are its initiators.
       *>
       *>   SIGTERM, SIGINT  drain and stop; a second one stops now
       *>   SIGHUP           start fresh workers, drain the old ones
@@ -28,7 +28,7 @@
 
        WORKING-STORAGE SECTION.
        COPY LIBC.
-       COPY OCTANE-CONFIG.
+       COPY COBTANE-CONFIG.
        78  MAX-WORKERS                VALUE 64.
        01  WS-PGM-WORKER              PIC X(30) VALUE 'HTTP-WORKER'.
        01  WS-PGM-LOAD-ENV            PIC X(30)
@@ -161,42 +161,42 @@
            MOVE WS-ENV-NUM TO WS-PORT
 
            PERFORM COUNT-CPUS
-           MOVE 'OCTANE_WORKERS' TO WS-ENV-NAME
+           MOVE 'COBTANE_WORKERS' TO WS-ENV-NAME
            MOVE WS-NCPU TO WS-ENV-NUM
            MOVE 1 TO WS-ENV-MIN
            MOVE MAX-WORKERS TO WS-ENV-MAX
            PERFORM READ-ENV-NUMBER
            MOVE WS-ENV-NUM TO OC-WORKERS
 
-           MOVE 'OCTANE_MAX_CONNECTIONS' TO WS-ENV-NAME
+           MOVE 'COBTANE_MAX_CONNECTIONS' TO WS-ENV-NAME
            MOVE 1024 TO WS-ENV-NUM
            MOVE 1 TO WS-ENV-MIN
            MOVE 4096 TO WS-ENV-MAX
            PERFORM READ-ENV-NUMBER
            MOVE WS-ENV-NUM TO OC-MAX-CONNECTIONS
 
-           MOVE 'OCTANE_MAX_REQUESTS' TO WS-ENV-NAME
+           MOVE 'COBTANE_MAX_REQUESTS' TO WS-ENV-NAME
            MOVE 0 TO WS-ENV-NUM
            MOVE 0 TO WS-ENV-MIN
            MOVE 999999999 TO WS-ENV-MAX
            PERFORM READ-ENV-NUMBER
            MOVE WS-ENV-NUM TO OC-MAX-REQUESTS
 
-           MOVE 'OCTANE_KEEPALIVE_TIMEOUT' TO WS-ENV-NAME
+           MOVE 'COBTANE_KEEPALIVE_TIMEOUT' TO WS-ENV-NAME
            MOVE 5 TO WS-ENV-NUM
            MOVE 1 TO WS-ENV-MIN
            MOVE 3600 TO WS-ENV-MAX
            PERFORM READ-ENV-NUMBER
            MOVE WS-ENV-NUM TO OC-KEEPALIVE-TIMEOUT
 
-           MOVE 'OCTANE_REQUEST_TIMEOUT' TO WS-ENV-NAME
+           MOVE 'COBTANE_REQUEST_TIMEOUT' TO WS-ENV-NAME
            MOVE 10 TO WS-ENV-NUM
            MOVE 1 TO WS-ENV-MIN
            MOVE 3600 TO WS-ENV-MAX
            PERFORM READ-ENV-NUMBER
            MOVE WS-ENV-NUM TO OC-REQUEST-TIMEOUT
 
-           MOVE 'OCTANE_SHUTDOWN_TIMEOUT' TO WS-ENV-NAME
+           MOVE 'COBTANE_SHUTDOWN_TIMEOUT' TO WS-ENV-NAME
            MOVE 8 TO WS-ENV-NUM
            MOVE 0 TO WS-ENV-MIN
            MOVE 3600 TO WS-ENV-MAX
@@ -205,7 +205,7 @@
 
            MOVE WS-PORT TO WS-PORT-ED
            MOVE SPACES TO WS-PID-PATH
-           STRING 'storage/framework/octane-'
+           STRING 'storage/framework/cobtane-'
                   FUNCTION TRIM(WS-PORT-ED) '.pid'
                   DELIMITED BY SIZE INTO WS-PID-PATH
            END-STRING.
@@ -314,7 +314,7 @@
                BY VALUE LISTEN-SOCKET-TYPE BY VALUE 0
                RETURNING OC-LISTEN-FD
            IF OC-LISTEN-FD < 0
-               MOVE 'IEF450I OCTANE - SOCKET() FAILED' TO WS-MSG
+               MOVE 'IEF450I COBTANE - SOCKET() FAILED' TO WS-MSG
                PERFORM FAIL
            END-IF
            CALL 'setsockopt' USING BY VALUE OC-LISTEN-FD
@@ -346,14 +346,14 @@
            IF WS-RC NOT = 0
                MOVE SPACES TO WS-MSG
                IF LK-ERRNO = EADDRINUSE
-                   STRING 'IEF450I OCTANE - PORT '
+                   STRING 'IEF450I COBTANE - PORT '
                           FUNCTION TRIM(WS-PORT-ED)
                           ' IS ALREADY IN USE'
                           DELIMITED BY SIZE INTO WS-MSG
                    END-STRING
                ELSE
                    MOVE LK-ERRNO TO WS-NUM-ED
-                   STRING 'IEF450I OCTANE - BIND FAILED, ERRNO '
+                   STRING 'IEF450I COBTANE - BIND FAILED, ERRNO '
                           FUNCTION TRIM(WS-NUM-ED)
                           DELIMITED BY SIZE INTO WS-MSG
                    END-STRING
@@ -384,7 +384,7 @@
            MOVE OC-WORKERS TO WS-WORKERS-ED
            MOVE SPACES TO WS-MSG
            PERFORM SAY
-           STRING '   INFO  Octane server running on [http://'
+           STRING '   INFO  Cobtane server running on [http://'
                   FUNCTION TRIM(WS-HOST) ':'
                   FUNCTION TRIM(WS-PORT-ED) '] with '
                   FUNCTION TRIM(WS-WORKERS-ED) ' worker(s).'
@@ -402,7 +402,7 @@
            CALL 'fork' RETURNING WS-PID
            EVALUATE TRUE
                WHEN WS-PID < 0
-                   MOVE 'IEF450I OCTANE - FORK FAILED' TO WS-MSG
+                   MOVE 'IEF450I COBTANE - FORK FAILED' TO WS-MSG
                    PERFORM SAY
                    COMPUTE WK-RESPAWN-AT(WS-W) = WS-NOW + 1
                    MOVE 'Y' TO WK-PENDING(WS-W)
@@ -416,7 +416,7 @@
                    MOVE WS-W TO WS-ID-ED
                    MOVE WS-PID TO WS-NUM-ED
                    MOVE SPACES TO WS-MSG
-                   STRING '$HASP373 OCTANE   STARTED - INIT '
+                   STRING '$HASP373 COBTANE  STARTED - INIT '
                        FUNCTION TRIM(WS-ID-ED) ' - PID '
                        FUNCTION TRIM(WS-NUM-ED)
                        DELIMITED BY SIZE INTO WS-MSG
@@ -436,7 +436,7 @@
                STOP RUN
            END-IF
            MOVE WS-W TO OC-WORKER-ID
-           CALL WS-PGM-WORKER USING OCTANE-CONFIG
+           CALL WS-PGM-WORKER USING COBTANE-CONFIG
            STOP RUN.
 
        SUPERVISE.
@@ -497,7 +497,7 @@
            IF WS-TERM-SIG = 0
                MOVE WS-EXIT-CODE TO WS-NUM-ED
                MOVE SPACES TO WS-MSG
-               STRING '$HASP395 OCTANE   ENDED - INIT '
+               STRING '$HASP395 COBTANE  ENDED - INIT '
                    FUNCTION TRIM(WS-ID-ED) ' - RC='
                    FUNCTION TRIM(WS-NUM-ED)
                    DELIMITED BY SIZE INTO WS-MSG
@@ -514,7 +514,7 @@
                END-EVALUATE
                MOVE WS-TERM-SIG TO WS-NUM-ED
                MOVE SPACES TO WS-MSG
-               STRING 'IEF450I OCTANE   INIT '
+               STRING 'IEF450I COBTANE  INIT '
                    FUNCTION TRIM(WS-ID-ED) ' - ABEND=' WS-ABEND
                    ' (SIGNAL ' FUNCTION TRIM(WS-NUM-ED) ')'
                    DELIMITED BY SIZE INTO WS-MSG
@@ -524,7 +524,7 @@
 
       *> A worker that fails within two seconds of starting is held
       *> back, doubling up to 30 seconds, so a broken build does not
-      *> turn into a fork loop. One recycled by OCTANE_MAX_REQUESTS
+      *> turn into a fork loop. One recycled by COBTANE_MAX_REQUESTS
       *> ends with RC=0 and is replaced at once.
        SCHEDULE-RESPAWN.
            IF WS-SHUTDOWN = 'Y'
@@ -560,7 +560,7 @@
            IF WS-SHUTDOWN = 'Y'
                EXIT PARAGRAPH
            END-IF
-           MOVE '$HASP000 OCTANE   RELOADING INITIATORS' TO WS-MSG
+           MOVE '$HASP000 COBTANE  RELOADING INITIATORS' TO WS-MSG
            PERFORM SAY
            CALL WS-PGM-LOAD-ENV
            PERFORM VARYING WS-W FROM 1 BY 1 UNTIL WS-W > OC-WORKERS
@@ -581,7 +581,7 @@
                EXIT PARAGRAPH
            END-IF
            MOVE 'Y' TO WS-SHUTDOWN
-           MOVE '$HASP607 OCTANE   DRAINING' TO WS-MSG
+           MOVE '$HASP607 COBTANE  DRAINING' TO WS-MSG
            PERFORM SAY
            PERFORM CLOSE-LISTENER
            COMPUTE WS-DEADLINE = WS-NOW + OC-SHUTDOWN-TIMEOUT + 1

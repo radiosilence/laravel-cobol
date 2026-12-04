@@ -13,5 +13,5 @@ fi
 bash ./cobtisan build
 bash ./cobtisan migrate --seed
 
-# The Octane master becomes PID 1, so docker stop's SIGTERM drains it.
+# The Cobtane master becomes PID 1, so docker stop's SIGTERM drains it.
 exec ./build/index

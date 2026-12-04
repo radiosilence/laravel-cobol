@@ -17,7 +17,7 @@ Both apps run in Docker on the same machine. Each is limited to **1 vCPU and 1 G
 
 | | Laravel for COBOL | Laravel (PHP) |
 | - | - | - |
-| Stack | GnuCOBOL 3.1, Octane (the epoll HTTP/1.1 server in `framework/src/Server`, one worker per CPU), indexed files | PHP 8.3, Apache mod_php (prefork), opcache, SQLite |
+| Stack | GnuCOBOL 3.1, Cobtane (the epoll HTTP/1.1 server in `framework/src/Server`, one worker per CPU), indexed files | PHP 8.3, Apache mod_php (prefork), opcache, SQLite |
 | Lines of code for `/users/{id}` | 185 (USER-CONTROLLER.cbl) | 1 (routes/web.php) |
 
 Laravel for COBOL runs the `production` image from the root `Dockerfile`, with `APP_ENV=production` and so with its templates cached. Laravel is a stock `laravel/laravel` install in production mode: opcache on, config, routes and views cached, no dev dependencies, out-of-the-box SQLite and database sessions. See `benchmarks/laravel/`.

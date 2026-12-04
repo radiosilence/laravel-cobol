@@ -1,6 +1,6 @@
 #!/bin/sh
 # Production entrypoint: run pending migrations, then hand PID 1 to the
-# Octane master so that docker stop's SIGTERM drains the workers.
+# Cobtane master so that docker stop's SIGTERM drains the workers.
 set -e
 cd /app
 

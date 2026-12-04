@@ -1,4 +1,4 @@
-      *> An Octane worker: one epoll loop over every connection it
+      *> A Cobtane worker: one epoll loop over every connection it
       *> holds. Each request runs to completion inside the loop, as
       *> a handler does in Node; the loop is there for keep-alive,
       *> slow clients and timeouts.
@@ -148,19 +148,19 @@
        01  WS-LOG-LEN                 PIC S9(18) COMP-5.
 
        LINKAGE SECTION.
-       COPY OCTANE-CONFIG.
+       COPY COBTANE-CONFIG.
        01  LK-ERRNO                   PIC S9(9) COMP-5.
        01  LK-IN                      PIC X(16384).
        01  LK-OUT                     PIC X(70000).
 
-       PROCEDURE DIVISION USING OCTANE-CONFIG.
+       PROCEDURE DIVISION USING COBTANE-CONFIG.
        MAIN-LINE.
            PERFORM SET-UP
            PERFORM TURN UNTIL WS-DONE = 'Y'
            MOVE OC-WORKER-ID TO WS-ID-ED
            MOVE WS-SERVED TO WS-NUM-ED
            MOVE SPACES TO WS-MSG
-           STRING 'IEF404I OCTANE   INIT ' FUNCTION TRIM(WS-ID-ED)
+           STRING 'IEF404I COBTANE  INIT ' FUNCTION TRIM(WS-ID-ED)
                ' - ENDED AFTER ' FUNCTION TRIM(WS-NUM-ED)
                ' REQUEST(S)' DELIMITED BY SIZE INTO WS-MSG
            END-STRING
@@ -189,7 +189,7 @@
                                  BY VALUE SIGNALFD-FLAGS
                RETURNING WS-SIGFD
            IF WS-EPFD < 0 OR WS-SIGFD < 0
-               MOVE 'IEF450I OCTANE - EPOLL SET-UP FAILED' TO WS-MSG
+               MOVE 'IEF450I COBTANE - EPOLL SET-UP FAILED' TO WS-MSG
                PERFORM SAY
                MOVE 12 TO RETURN-CODE
                STOP RUN
@@ -229,7 +229,7 @@
                RETURNING WS-N
            PERFORM READ-CLOCK
            IF WS-N < 0 AND LK-ERRNO NOT = EINTR
-               MOVE 'IEF450I OCTANE - EPOLL_WAIT FAILED' TO WS-MSG
+               MOVE 'IEF450I COBTANE - EPOLL_WAIT FAILED' TO WS-MSG
                PERFORM SAY
                MOVE 12 TO WS-EXIT-CODE
                MOVE 'Y' TO WS-DONE

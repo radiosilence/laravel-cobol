@@ -3,7 +3,7 @@
       *> docker run -e wins over the file.
       *>
       *> It remembers which variables came from the file, so running
-      *> it again, as the Octane master does on SIGHUP, picks up
+      *> it again, as the Cobtane master does on SIGHUP, picks up
       *> edits and removals without touching the rest.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. LOAD-ENVIRONMENT.

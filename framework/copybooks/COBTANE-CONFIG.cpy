@@ -1,8 +1,8 @@
       *> ---------------------------------------------------------
-      *> OCTANE-CONFIG - what the master hands each worker.
-      *> Read from OCTANE_* environment variables at start-up.
+      *> COBTANE-CONFIG - what the master hands each worker.
+      *> Read from OCTANE_HOST, OCTANE_PORT and COBTANE_* at start-up.
       *> ---------------------------------------------------------
-       01  OCTANE-CONFIG.
+       01  COBTANE-CONFIG.
            05  OC-LISTEN-FD           PIC S9(9) COMP-5.
            05  OC-WORKER-ID           PIC S9(9) COMP-5.
            05  OC-WORKERS             PIC S9(9) COMP-5.

@@ -95,7 +95,7 @@ Laravel for COBOL aims to deliver the familiar Laravel experience:
 - 📦 **Enterprise-grade batch processing** — queues are just batch jobs with better marketing
 - 🧩 **Dependency injection** — via `CALL ... USING`, the original service container
 - 🔐 **Authentication and authorization** — RACF-compatible, naturally
-- ⚡ **Octane** — a high-performance HTTP server, written in COBOL, because nobody else was going to
+- ⚡ **Cobtane** — Octane, for COBOL: a high-performance HTTP server, written in COBOL, because nobody else was going to
 - 🤖 **AI-powered development workflows** — the only way anyone will write this
 - 🏢 **First-class mainframe deployment** — z/OS is our Forge
 - 🕰️ **Backward compatibility** — with technology older than most developers
@@ -220,7 +220,7 @@ Built in: `AUTH` (RACF-compatible: send `X-RACF-User: IBMUSER`), `VERIFY-CSRF-TO
 
 ```bash
 ./cobtisan serve                    # docker compose up
-./cobtisan octane:reload            # fresh initiators, nobody dropped
+./cobtisan cobtane:reload           # fresh initiators, nobody dropped
 ./cobtisan route:list
 ./cobtisan make:controller POST     # 58 lines. You're welcome.
 ./cobtisan make:middleware LOG-REQUEST
@@ -282,20 +282,20 @@ You need Docker (with Docker Compose) and Git. You don't need a COBOL compiler: 
    ./cobtisan test
    ```
 
-To stop the server, press `Ctrl+C` or run `./cobtisan down`. After changing a `.cbl` file, run `./cobtisan build`. You don't need to restart: Octane swaps the new programs in by itself. After editing `.env`, run `./cobtisan octane:reload`.
+To stop the server, press `Ctrl+C` or run `./cobtisan down`. After changing a `.cbl` file, run `./cobtisan build`. You don't need to restart: Cobtane swaps the new programs in by itself. After editing `.env`, run `./cobtisan cobtane:reload`.
 
 ### How it works
 
-`./cobtisan serve` starts **Octane**, an HTTP server written in COBOL. Octane boots your application once, keeps it in memory, and forks one worker per CPU. Each worker answers its connections from an `epoll` event loop, the way Node does, but in the `PROCEDURE DIVISION`. The logs call the workers initiators, because on a mainframe that is what they are.
+`./cobtisan serve` starts **Cobtane**, an HTTP server written in COBOL. Cobtane boots your application once, keeps it in memory, and forks one worker per CPU. Each worker answers its connections from an `epoll` event loop, the way Node does, but in the `PROCEDURE DIVISION`. The logs call the workers initiators, because on a mainframe that is what they are.
 
-Every other program is compiled into its own module under `build/` and loaded on its first `CALL`, so the controller name in a route really is a dynamic `CALL`. `./cobtisan build` asks Octane for fresh workers, which load the new modules while the old ones finish what they were doing.
+Every other program is compiled into its own module under `build/` and loaded on its first `CALL`, so the controller name in a route really is a dynamic `CALL`. `./cobtisan build` asks Cobtane for fresh workers, which load the new modules while the old ones finish what they were doing.
 
 > [!NOTE]
 > Your programs stay loaded between requests, so `WORKING-STORAGE` still holds whatever the last request left in it. Set everything you read. Laravel Octane asks the same of PHP developers.
 
-Until Octane, lighttpd ran the front controller as a CGI program: one process per request, a batch job with better marketing. It served about 100 requests a second. It now serves more than 11,000.
+Until Cobtane, lighttpd ran the front controller as a CGI program: one process per request, a batch job with better marketing. It served about 100 requests a second. It now serves more than 11,000.
 
-The whole story, down to the system calls, is in [`docs/OCTANE.md`](docs/OCTANE.md).
+The whole story, down to the system calls, is in [`docs/COBTANE.md`](docs/COBTANE.md).
 
 ### Directory structure
 
@@ -312,13 +312,13 @@ my-app/
 │   └── seeders/
 ├── docs/
 │   ├── index.html             # the website
-│   └── OCTANE.md              # how the HTTP server works
+│   └── COBTANE.md              # how the HTTP server works
 ├── framework/                 # what vendor/laravel would be, in COBOL
 │   ├── copybooks/             # REQUEST, RESPONSE, ROUTES, VIEW-DATA...
 │   └── src/                   # Routing, Http, View, Foundation, Console,
 │                              # and Server: the HTTP server
 ├── public/
-│   └── INDEX.cbl              # the front controller: starts Octane
+│   └── INDEX.cbl              # the front controller: starts Cobtane
 ├── resources/
 │   └── views/                 # *.blade.html (BMS map support planned)
 ├── routes/
@@ -342,11 +342,11 @@ docker run -p 8000:8000 \
   my-app
 ```
 
-The container runs pending migrations, then hands PID 1 to Octane. Keep the same `APP_KEY` across deploys, or forms opened before the deploy come back 419. Your datasets live in `/app/database/data`, so give it a volume.
+The container runs pending migrations, then hands PID 1 to Cobtane. Keep the same `APP_KEY` across deploys, or forms opened before the deploy come back 419. Your datasets live in `/app/database/data`, so give it a volume.
 
-`docker stop` drains gracefully: Octane stops accepting connections, finishes the requests in flight and exits, comfortably inside Docker's ten-second grace period. Put a reverse proxy in front of it for TLS and HTTP/2, and point the health check at `GET /up`, which answers `IEE114I APPLICATION UP`.
+`docker stop` drains gracefully: Cobtane stops accepting connections, finishes the requests in flight and exits, comfortably inside Docker's ten-second grace period. Put a reverse proxy in front of it for TLS and HTTP/2, and point the health check at `GET /up`, which answers `IEE114I APPLICATION UP`.
 
-Settings, limits and logs are in [`docs/OCTANE.md`](docs/OCTANE.md#configuration).
+Settings, limits and logs are in [`docs/COBTANE.md`](docs/COBTANE.md#configuration).
 
 ## Performance
 
@@ -357,7 +357,7 @@ Our preliminary benchmarks demonstrate promising results when running a minimal 
 | Laravel for COBOL on IBM z16                   | Very many      | Please call sales |
 | Laravel (PHP) on a $5 shared VPS               | See below      | $5             |
 
-Since the mainframe is still with sales, we did the next best thing: we gave both frameworks the same **$5 VPS budget** (1 vCPU, 1 GB RAM, in Docker) and the same two endpoints. Laravel is a stock install in production mode: opcache on, everything cached. Laravel for COBOL runs its production image, with one Octane worker for the one vCPU.
+Since the mainframe is still with sales, we did the next best thing: we gave both frameworks the same **$5 VPS budget** (1 vCPU, 1 GB RAM, in Docker) and the same two endpoints. Laravel is a stock install in production mode: opcache on, everything cached. Laravel for COBOL runs its production image, with one Cobtane worker for the one vCPU.
 
 | Endpoint                         | Laravel for COBOL | Laravel (PHP) |
 | -------------------------------- | ----------------: | ------------: |
@@ -370,7 +370,7 @@ Since the mainframe is still with sales, we did the next best thing: we gave bot
 
 <sub>Measured 2026-12-04 on an Apple-silicon Mac in Docker. ApacheBench, 10 concurrent, 10 seconds per run.</sub>
 
-COBOL is now about a hundred times faster than PHP, with a p99 of one millisecond. It always compiled to machine code; it was just starting a new process for every request, which is how it used to serve about 100 a second. Sixty years of batch processing taught it consistency. Octane taught it keep-alive.
+COBOL is now about a hundred times faster than PHP, with a p99 of one millisecond. It always compiled to machine code; it was just starting a new process for every request, which is how it used to serve about 100 a second. Sixty years of batch processing taught it consistency. Cobtane taught it keep-alive.
 
 In fairness to PHP, Laravel runs here under Apache with mod_php, as a stock install does. Laravel Octane on Swoole or FrankenPHP would close some of the gap, and we look forward to the pull request.
 
@@ -383,7 +383,7 @@ Laravel for COBOL is currently in **early development**. While some features are
 | Feature                          | Status                |
 | -------------------------------- | --------------------- |
 | This README                      | ✅ Shipped            |
-| Octane, in COBOL                 | ✅ Shipped            |
+| Cobtane, in COBOL                | ✅ Shipped            |
 | Expressive routing               | ✅ Shipped            |
 | Middleware                       | ✅ Shipped            |
 | Eloquent ORM (VSAM driver)       | ✅ Shipped            |

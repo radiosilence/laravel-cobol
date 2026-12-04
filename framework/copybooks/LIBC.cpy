@@ -1,5 +1,5 @@
       *> ---------------------------------------------------------
-      *> LIBC - the constants Octane passes to Linux. The values
+      *> LIBC - the constants Cobtane passes to Linux. The values
       *> are the same on x86-64 and arm64.
       *> ---------------------------------------------------------
        78  AF-INET                    VALUE 2.

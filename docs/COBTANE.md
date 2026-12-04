@@ -1,11 +1,12 @@
-# Octane
+# Cobtane
 
 - [Introduction](#introduction)
 - [Server prerequisites](#server-prerequisites)
 - [Serving your application](#serving-your-application)
+- [Coming from Laravel Octane](#coming-from-laravel-octane)
 - [Serving behind a proxy](#serving-behind-a-proxy)
 - [Configuration](#configuration)
-- [WORKING-STORAGE and Octane](#working-storage-and-octane)
+- [WORKING-STORAGE and Cobtane](#working-storage-and-cobtane)
 - [Limits](#limits)
 - [Logs](#logs)
 - [Under the hood](#under-the-hood)
@@ -13,9 +14,9 @@
 
 ## Introduction
 
-Octane supercharges your application's performance by serving it from a high-powered application server written in COBOL. Octane boots your application once, keeps it in memory, and then feeds it requests at speeds previously reserved for the overnight batch run.
+Cobtane supercharges your application's performance by serving it from a high-powered application server written in COBOL. Cobtane boots your application once, keeps it in memory, and then feeds it requests at speeds previously reserved for the overnight batch run.
 
-Laravel Octane needs FrankenPHP, Swoole or RoadRunner. There is no Swoole for COBOL, so we wrote one: about 2,000 lines of COBOL in `framework/src/Server`, and not a single line of C.
+Laravel Octane needs FrankenPHP, Swoole or RoadRunner. There is no Swoole for COBOL, so we wrote one: about 2,000 lines of COBOL in `framework/src/Server`, and not a single line of C. We named it the way Artisan became cobtisan.
 
 | Program | What it does | On a mainframe |
 | ------- | ------------ | -------------- |
@@ -26,7 +27,7 @@ Laravel Octane needs FrankenPHP, Swoole or RoadRunner. There is no Swoole for CO
 
 ## Server prerequisites
 
-Octane requires Linux 4.5 or later, for `epoll` with `EPOLLEXCLUSIVE`. Docker brings one along on macOS and Windows. z/OS support is with sales.
+Cobtane requires Linux 4.5 or later, for `epoll` with `EPOLLEXCLUSIVE`. Docker brings one along on macOS and Windows. z/OS support is with sales.
 
 ## Serving your application
 
@@ -34,22 +35,22 @@ Octane requires Linux 4.5 or later, for `epoll` with `EPOLLEXCLUSIVE`. Docker br
 ./cobtisan serve
 ```
 
-By default Octane listens on port 8000. In Docker, pick another port with `APP_PORT` in `.env` and leave `OCTANE_PORT` alone: the container keeps listening on 8000. Inside the container, the server itself is `./build/index`, which is what `serve` and the production image both run in the end.
+By default Cobtane listens on port 8000. In Docker, pick another port with `APP_PORT` in `.env` and leave `OCTANE_PORT` alone: the container keeps listening on 8000. Inside the container, the server itself is `./build/index`, which is what `serve` and the production image both run in the end.
 
 ### Specifying the worker count
 
-Octane starts one worker per CPU it may use, so `docker run --cpus 2` gets two workers and a 64-core box gets 64. To choose for yourself:
+Cobtane starts one worker per CPU it may use, so `docker run --cpus 2` gets two workers and a 64-core box gets 64. To choose for yourself:
 
 ```dotenv
-OCTANE_WORKERS=4
+COBTANE_WORKERS=4
 ```
 
 ### Specifying the max request count
 
-To help prevent stray memory leaks, Octane can gracefully restart a worker once it has handled a given number of requests:
+To help prevent stray memory leaks, Cobtane can gracefully restart a worker once it has handled a given number of requests:
 
 ```dotenv
-OCTANE_MAX_REQUESTS=500
+COBTANE_MAX_REQUESTS=500
 ```
 
 The default, `0`, never restarts it. A COBOL program's memory is mostly fixed when it compiles, so there is less to leak than you might expect, but the option is there for those who have met your code.
@@ -57,54 +58,64 @@ The default, `0`, never restarts it. A COBOL program's memory is mostly fixed wh
 ### Reloading the workers
 
 ```bash
-./cobtisan octane:reload
+./cobtisan cobtane:reload
 ```
 
-Octane starts a fresh worker for each old one, and the old ones finish their requests before they leave. Nothing is dropped and nothing restarts. Your application's `.env` is read again on the way.
+Cobtane starts a fresh worker for each old one, and the old ones finish their requests before they leave. Nothing is dropped and nothing restarts. Your application's `.env` is read again on the way.
 
 `./cobtisan build` reloads for you after every build, so there is no `--watch`. You submit the build yourself, as is traditional. Three programs run in the master, which never reloads: `INDEX`, `HTTP-SERVER` and `LOAD-ENVIRONMENT`. When you change one of them, `build` tells you to restart.
 
 ### Stopping the server
 
 ```bash
-./cobtisan octane:stop
+./cobtisan cobtane:stop
 ```
 
-`Ctrl+C` and `docker stop` do the same. Octane stops accepting connections, closes the idle ones, answers the requests already in flight with `Connection: close`, and exits. Anything still running after `OCTANE_SHUTDOWN_TIMEOUT` (8 seconds, comfortably inside Docker's 10) is cancelled. A second `Ctrl+C` stops everything at once, for the impatient.
+`Ctrl+C` and `docker stop` do the same. Cobtane stops accepting connections, closes the idle ones, answers the requests already in flight with `Connection: close`, and exits. Anything still running after `COBTANE_SHUTDOWN_TIMEOUT` (8 seconds, comfortably inside Docker's 10) is cancelled. A second `Ctrl+C` stops everything at once, for the impatient.
+
+## Coming from Laravel Octane
+
+Cobtane is a drop-in replacement, give or take a programming language. `./cobtisan octane:start`, `octane:reload`, `octane:status` and `octane:stop` answer as well as their `cobtane:` names, so your runbooks survive the migration. `cobtane:start` takes `octane:start`'s `--host`, `--port`, `--workers` and `--max-requests`, and they win over `.env`:
+
+```bash
+./cobtisan cobtane:start --workers=4 --max-requests=500
+```
+
+`OCTANE_HOST` and `OCTANE_PORT` keep their Laravel names. Settings Laravel Octane doesn't have start with `COBTANE_`. Options that only make sense for PHP, such as `--server=swoole`, are accepted and ignored, which is how mainframes have handled new ideas since 1964.
 
 ## Serving behind a proxy
 
-Octane speaks HTTP/1.0 and HTTP/1.1, in plain text, as was customary. For TLS and HTTP/2, put nginx, Caddy, Traefik or a load balancer in front of it, and point its health check at `GET /up`:
+Cobtane speaks HTTP/1.0 and HTTP/1.1, in plain text, as was customary. For TLS and HTTP/2, put nginx, Caddy, Traefik or a load balancer in front of it, and point its health check at `GET /up`:
 
 ```
 $ curl localhost:8000/up
 IEE114I APPLICATION UP
 ```
 
-Octane is strict about where one request ends and the next begins. It refuses `Content-Length` together with `Transfer-Encoding`, two different `Content-Length` values, any `Transfer-Encoding` but `chunked`, folded header lines, and whitespace before a header's colon. A proxy and a server that disagree about those are how request smuggling works, so a request Octane accepts can only be read one way. COBOL has never trusted free-form input, and it is not about to start.
+Cobtane is strict about where one request ends and the next begins. It refuses `Content-Length` together with `Transfer-Encoding`, two different `Content-Length` values, any `Transfer-Encoding` but `chunked`, folded header lines, and whitespace before a header's colon. A proxy and a server that disagree about those are how request smuggling works, so a request Cobtane accepts can only be read one way. COBOL has never trusted free-form input, and it is not about to start.
 
 ## Configuration
 
-Octane reads its settings from the environment, then from `.env`, when it starts. They are read once: `octane:reload` refreshes your application's `.env`, but a change to an `OCTANE_` setting needs a restart.
+Cobtane reads its settings from the environment, then from `.env`, when it starts. They are read once: `cobtane:reload` refreshes your application's `.env`, but a change to an `OCTANE_` or `COBTANE_` setting needs a restart.
 
-| Variable                   | Default     | Meaning |
-| -------------------------- | ----------- | ------- |
-| `OCTANE_HOST`              | `0.0.0.0`   | IPv4 address to listen on |
-| `OCTANE_PORT`              | `8000`      | Port to listen on |
-| `OCTANE_WORKERS`           | one per CPU | Worker processes, at most 64. The count respects the container's CPU limit |
-| `OCTANE_MAX_CONNECTIONS`   | `1024`      | Open connections per worker, at most 4096. The next one gets 503 |
-| `OCTANE_MAX_REQUESTS`      | `0`         | Restart a worker after this many requests. `0` never does |
-| `OCTANE_KEEPALIVE_TIMEOUT` | `5`         | Seconds an idle keep-alive connection stays open |
-| `OCTANE_REQUEST_TIMEOUT`   | `10`        | Seconds to send a whole request (or 408), and to read a whole response |
-| `OCTANE_SHUTDOWN_TIMEOUT`  | `8`         | Seconds to finish the requests in flight after a stop |
+| Variable                    | Default     | Meaning |
+| --------------------------- | ----------- | ------- |
+| `OCTANE_HOST`               | `0.0.0.0`   | IPv4 address to listen on |
+| `OCTANE_PORT`               | `8000`      | Port to listen on |
+| `COBTANE_WORKERS`           | one per CPU | Worker processes, at most 64. The count respects the container's CPU limit |
+| `COBTANE_MAX_CONNECTIONS`   | `1024`      | Open connections per worker, at most 4096. The next one gets 503 |
+| `COBTANE_MAX_REQUESTS`      | `0`         | Restart a worker after this many requests. `0` never does |
+| `COBTANE_KEEPALIVE_TIMEOUT` | `5`         | Seconds an idle keep-alive connection stays open |
+| `COBTANE_REQUEST_TIMEOUT`   | `10`        | Seconds to send a whole request (or 408), and to read a whole response |
+| `COBTANE_SHUTDOWN_TIMEOUT`  | `8`         | Seconds to finish the requests in flight after a stop |
 
-With `APP_ENV=production`, the production image's default, each worker reads a template once and keeps it, as `view:cache` would. Edited a template? `./cobtisan octane:reload`.
+With `APP_ENV=production`, the production image's default, each worker reads a template once and keeps it, as `view:cache` would. Edited a template? `./cobtisan cobtane:reload`.
 
-## WORKING-STORAGE and Octane
+## WORKING-STORAGE and Cobtane
 
-Since Octane boots your application once and keeps it in memory while serving requests, there are a few caveats you should consider while building your application.
+Since Cobtane boots your application once and keeps it in memory while serving requests, there are a few caveats you should consider while building your application.
 
-A COBOL program's `WORKING-STORAGE` is allocated once and keeps its values from one `CALL` to the next. Under CGI, "once" meant one request. Under Octane it means thousands, so whatever the last request left in a field is still there when the next one arrives. Set everything you read:
+A COBOL program's `WORKING-STORAGE` is allocated once and keeps its values from one `CALL` to the next. Under CGI, "once" meant one request. Under Cobtane it means thousands, so whatever the last request left in a field is still there when the next one arrives. Set everything you read:
 
 ```cobol
        SHOW-ACTION.
@@ -114,7 +125,7 @@ A COBOL program's `WORKING-STORAGE` is allocated once and keeps its values from 
                                  USER-NAME
 ```
 
-The generated controllers already do. `MOVE 0 TO VD-COUNT` empties a view; `INITIALIZE VIEW-DATA` would too, by clearing all 320 KB of it on every request. Octane could also `CANCEL` your programs after each request and start them fresh, but that costs about as much as the request itself, so it doesn't.
+The generated controllers already do. `MOVE 0 TO VD-COUNT` empties a view; `INITIALIZE VIEW-DATA` would too, by clearing all 320 KB of it on every request. Cobtane could also `CANCEL` your programs after each request and start them fresh, but that costs about as much as the request itself, so it doesn't.
 
 > [!TIP]
 > Laravel Octane asks the same of PHP developers, who didn't enjoy it either.
@@ -149,23 +160,23 @@ Every refusal comes with a message, in the house style:
 
 ## Logs
 
-Octane logs to standard error in JES2's own words. Each request also adds an `IEF403I` line to `storage/logs/SYSOUT.log`.
+Cobtane logs to standard error in JES2's own words. Each request also adds an `IEF403I` line to `storage/logs/SYSOUT.log`.
 
 | Message | Meaning |
 | ------- | ------- |
-| `$HASP373 OCTANE   STARTED - INIT n - PID p` | Worker `n` started |
-| `$HASP395 OCTANE   ENDED - INIT n - RC=r` | Worker `n` exited with return code `r` |
-| `IEF404I OCTANE   INIT n - ENDED AFTER k REQUEST(S)` | Worker `n` says goodbye |
-| `IEF450I OCTANE   INIT n - ABEND=S0C4 (SIGNAL 11)` | Worker `n` crashed. `S0C4` is a segmentation fault, `S222` a `SIGKILL` |
-| `IEF450I OCTANE - ...` | A system call failed: the port is in use, or `bind`, `fork` or `epoll` gave up |
+| `$HASP373 COBTANE  STARTED - INIT n - PID p` | Worker `n` started |
+| `$HASP395 COBTANE  ENDED - INIT n - RC=r` | Worker `n` exited with return code `r` |
+| `IEF404I COBTANE  INIT n - ENDED AFTER k REQUEST(S)` | Worker `n` says goodbye |
+| `IEF450I COBTANE  INIT n - ABEND=S0C4 (SIGNAL 11)` | Worker `n` crashed. `S0C4` is a segmentation fault, `S222` a `SIGKILL` |
+| `IEF450I COBTANE - ...` | A system call failed: the port is in use, or `bind`, `fork` or `epoll` gave up |
 | `IEF642I ...` | A setting is not a number, is out of range, or is not an IPv4 address |
-| `$HASP000 OCTANE   RELOADING INITIATORS` | `octane:reload` |
-| `$HASP607 OCTANE   DRAINING` | `octane:stop` |
+| `$HASP000 COBTANE  RELOADING INITIATORS` | `cobtane:reload` |
+| `$HASP607 COBTANE  DRAINING` | `cobtane:stop` |
 | `$HASP099 ALL AVAILABLE FUNCTIONS COMPLETE` | Everyone has gone home |
 
 ## Under the hood
 
-You don't need any of this to use Octane. Understanding remains optional.
+You don't need any of this to use Cobtane. Understanding remains optional.
 
 ### Processes
 
@@ -177,7 +188,7 @@ All workers wait on one listening socket, registered with `EPOLLEXCLUSIVE` so th
 
 ### The worker loop
 
-Each worker runs a level-triggered `epoll` loop over the listening socket, a `signalfd` and its connections, the way Node does, but in the `PROCEDURE DIVISION`. A connection's entry carries its slot number in a table of up to `OCTANE_MAX_CONNECTIONS`. Slots closed during a batch of events are only freed after the batch, so a late event cannot land on the next connection to take the slot.
+Each worker runs a level-triggered `epoll` loop over the listening socket, a `signalfd` and its connections, the way Node does, but in the `PROCEDURE DIVISION`. A connection's entry carries its slot number in a table of up to `COBTANE_MAX_CONNECTIONS`. Slots closed during a batch of events are only freed after the batch, so a late event cannot land on the next connection to take the slot.
 
 A connection is always doing one of three things:
 
@@ -198,7 +209,7 @@ No signal handler ever runs. The master blocks `SIGHUP`, `SIGINT`, `SIGQUIT`, `S
 | `SIGTERM`, `SIGINT` or `SIGQUIT` | The master closes the listening socket and tells the workers to drain, as in [Stopping the server](#stopping-the-server) |
 | `SIGHUP` | The master re-reads `.env` and replaces the workers, as in [Reloading the workers](#reloading-the-workers) |
 | A worker exits | The master starts another. One that fails within two seconds of starting waits a second before the next attempt, doubling each time up to 30, so a broken build does not become a fork bomb |
-| `OCTANE_MAX_REQUESTS` reached | The worker drains and exits with `RC=0`, and is replaced at once |
+| `COBTANE_MAX_REQUESTS` reached | The worker drains and exits with `RC=0`, and is replaced at once |
 | The master dies | The workers asked the kernel for a `SIGTERM` if that happened (`PR_SET_PDEATHSIG`), so they drain and leave rather than run unsupervised |
 
 ### Calling libc from COBOL
@@ -218,9 +229,9 @@ There is no C in the repository. `socket`, `accept4`, `epoll_wait`, `signalfd`, 
 | Laravel Octane | Here |
 | -------------- | ---- |
 | FrankenPHP, Swoole or RoadRunner | COBOL |
-| `php artisan octane:start` | `./cobtisan serve` |
+| `php artisan octane:start` | `./cobtisan cobtane:start`, or `serve` for Docker |
 | `--watch` | `./cobtisan build`, submitted by hand |
-| `--max-requests=500` | `OCTANE_MAX_REQUESTS=500` |
+| `--max-requests=500` | `--max-requests=500`, or `COBTANE_MAX_REQUESTS=500` |
 | `Octane::concurrently()` | No threads. Submit two jobs |
 | Ticks and intervals | Queues as JCL batch jobs: 🗓️ Planned |
 | The Octane cache and tables | Indexed files. They were here first |
@@ -228,6 +239,6 @@ There is no C in the repository. `socket`, `accept4`, `epoll_wait`, `signalfd`, 
 
 Some roads not taken:
 
-- **FastCGI or SCGI behind lighttpd.** FastCGI is a binary record protocol, so it means parsing records in COBOL or linking libfcgi, and either way lighttpd stays as a second server and a second hop. Behind a proxy, the slice of HTTP that Octane implements is about as much COBOL as either protocol.
+- **FastCGI or SCGI behind lighttpd.** FastCGI is a binary record protocol, so it means parsing records in COBOL or linking libfcgi, and either way lighttpd stays as a second server and a second hop. Behind a proxy, the slice of HTTP that Cobtane implements is about as much COBOL as either protocol.
 - **io_uring.** Its rings need memory barriers COBOL cannot express, liburing's helpers are inline functions with nothing to `CALL`, and Docker's default seccomp profile blocks it anyway, which settled the matter.
 - **Blocking `accept` in each worker**, the classic prefork server. One connection per process at a time means every keep-alive client and every slow phone holds a whole worker.
