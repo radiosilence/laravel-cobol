@@ -22,12 +22,24 @@ _parse() {  # _parse RAW: splits the first response in RAW
 _request() {  # _request METHOD URI [BODY] [RACF-USER]
     local method="$1" uri="$2" body="${3:-}" racf="${4:-}" args=()
     [ -n "$racf" ] && args+=(-H "X-RACF-User: $racf")
+    [ -n "${CSRF_COOKIE:-}" ] && args+=(-H "Cookie: $CSRF_COOKIE")
     [ "$method" = POST ] && args+=(--data-binary "$body")
     _parse "$(curl -s -i -X "$method" "${args[@]}" "$TEST_URL$uri" | tr -d '\r')"
 }
 
 get()  { _request GET "$1" "" "${2:-}"; }
 post() { _request POST "$1" "$2"; }
+
+# csrf: opens the users page without a cookie, as a new visitor
+# would, and keeps the CSRF_TOKEN and CSRF_COOKIE it hands out.
+# Later requests send the cookie until csrf_forget.
+csrf() {
+    CSRF_COOKIE=""
+    get /users
+    CSRF_TOKEN="$(printf '%s' "$RESPONSE_BODY" | sed -n 's/.*name="_token" value="\([0-9a-f]*\)".*/\1/p' | head -1)"
+    CSRF_COOKIE="$(printf '%s' "$RESPONSE_HEADERS" | sed -n 's/^Set-Cookie: \(XSRF-TOKEN=[0-9a-f]*\);.*/\1/p' | head -1)"
+}
+csrf_forget() { CSRF_COOKIE=""; CSRF_TOKEN=""; }
 
 # raw BYTES: writes BYTES (printf escapes allowed) to a fresh
 # connection and reads until the server closes it.

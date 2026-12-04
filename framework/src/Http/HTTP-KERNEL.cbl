@@ -16,6 +16,7 @@
        01  WS-PTR                     PIC S9(9) COMP-5.
        01  WS-RC                      PIC S9(9) COMP-5.
        01  WS-NOW                     PIC X(21).
+       COPY CSRF-STATE.
 
        LINKAGE SECTION.
        COPY REQUEST.
@@ -23,6 +24,8 @@
 
        PROCEDURE DIVISION USING REQUEST RESPONSE.
        MAIN-LINE.
+           MOVE SPACES TO CS-TOKEN
+           MOVE 'N' TO CS-ISSUED
            MOVE 200 TO RES-STATUS
            MOVE 'text/html; charset=utf-8' TO RES-CONTENT-TYPE
            MOVE 0 TO RES-HEADER-COUNT RES-BODY-LEN

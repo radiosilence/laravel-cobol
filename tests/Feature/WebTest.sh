@@ -32,15 +32,50 @@ it "returns 404 for an unknown route"
     assert_status 404
 
 it "rejects a POST without a CSRF token"
+    csrf_forget
     post /users "name=Ada&email=ada%40example.com"
     assert_status 419
 
+it "hands out a CSRF token in a cookie, never the app key"
+    csrf
+    assert_header "Set-Cookie: XSRF-TOKEN="
+    assert_header "; Path=/; HttpOnly; SameSite=Lax"
+    [ ${#CSRF_TOKEN} -eq 64 ] || _fail "Expected a 64-character token, got [$CSRF_TOKEN]."
+    assert_dont_see "$(dotenv APP_KEY)"
+
+it "keeps the token for as long as the cookie"
+    csrf
+    get /users
+    assert_no_header "Set-Cookie"
+    assert_see "value=\"$CSRF_TOKEN\""
+
+it "gives every visitor a token of their own"
+    csrf
+    first="$CSRF_TOKEN"
+    csrf
+    [ "$CSRF_TOKEN" != "$first" ] || _fail "Expected a new visitor to get a new token."
+
+it "refuses a token without its cookie, or the app key as one"
+    csrf
+    cookie="$CSRF_COOKIE"
+    CSRF_COOKIE=""
+    post /users "_token=$CSRF_TOKEN&name=Ada&email=ada%40example.com"
+    assert_status 419
+    CSRF_COOKIE="$cookie"
+    post /users "_token=$(dotenv APP_KEY)&name=Ada&email=ada%40example.com"
+    assert_status 419
+    CSRF_COOKIE="$cookie; $cookie"
+    post /users "_token=$CSRF_TOKEN&name=Ada&email=ada%40example.com"
+    assert_status 419
+
 it "validates input like a PIC clause"
-    post /users "_token=$(dotenv APP_KEY)&name=&email=nope"
+    csrf
+    post /users "_token=$CSRF_TOKEN&name=&email=nope"
     assert_status 422
 
 it "stores a user and redirects"
-    post /users "_token=$(dotenv APP_KEY)&name=Ada+Lovelace&email=ada%40example.com"
+    csrf
+    post /users "_token=$CSRF_TOKEN&name=Ada+Lovelace&email=ada%40example.com"
     assert_status 302
     assert_header "Location: /users/4"
     get /users/4
@@ -48,7 +83,8 @@ it "stores a user and redirects"
     assert_see "ada@example.com"
 
 it "escapes output in {{ }}"
-    post /users "_token=$(dotenv APP_KEY)&name=%3Cscript%3E&email=x%40example.com"
+    csrf
+    post /users "_token=$CSRF_TOKEN&name=%3Cscript%3E&email=x%40example.com"
     get /users/5
     assert_see "&lt;script&gt;"
     assert_dont_see "<span class=\"hi\"><script>"
@@ -59,8 +95,9 @@ it "ships livewire for 3270 terminals"
     assert_see "data-pf=\"exit\""
 
 it "keeps every user when several are created at once"
+    csrf
     for i in $(seq 1 12); do
-        curl -s -o /dev/null --data-binary "_token=$(dotenv APP_KEY)&name=Clone+$i&email=clone$i%40example.com" "$TEST_URL/users" &
+        curl -s -o /dev/null -H "Cookie: $CSRF_COOKIE" --data-binary "_token=$CSRF_TOKEN&name=Clone+$i&email=clone$i%40example.com" "$TEST_URL/users" &
     done
     wait
     get /users

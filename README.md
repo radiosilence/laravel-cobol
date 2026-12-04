@@ -342,7 +342,7 @@ docker run -p 8000:8000 \
   my-app
 ```
 
-The container runs pending migrations, then hands PID 1 to Cobtane. Keep the same `APP_KEY` across deploys, or forms opened before the deploy come back 419. Your datasets live in `/app/database/data`, so give it a volume.
+The container runs pending migrations, then hands PID 1 to Cobtane. Behind HTTPS, add `-e SESSION_SECURE_COOKIE=true`, as you would for Laravel: the CSRF cookie becomes `__Host-XSRF-TOKEN`, which no other subdomain can plant. Your datasets live in `/app/database/data`, so give it a volume.
 
 `docker stop` drains gracefully: Cobtane stops accepting connections, finishes the requests in flight and exits, comfortably inside Docker's ten-second grace period. Put a reverse proxy in front of it for TLS and HTTP/2, and point the health check at `GET /up`, which answers `IEE114I APPLICATION UP`.
 

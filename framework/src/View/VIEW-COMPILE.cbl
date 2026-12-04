@@ -1,7 +1,7 @@
       *> The Blade compiler. Supports:
       *>   {{ KEY }}     escaped output
       *>   {!! KEY !!}   raw output
-      *>   @csrf         the hidden _token field
+      *>   @csrf         the hidden _token field, from CSRF-TOKEN
       *>   @livewireScripts   PF keys: F3 exit, F7/F8 scroll,
       *>                      F12 cancel. F5 is your browser.
       *> resources/views/users/show.blade.html  <-  'users.show'
@@ -52,7 +52,7 @@
        01  WS-C                       PIC S9(9) COMP-5.
        01  WS-CAP                     PIC S9(9) COMP-5.
        01  WS-OUT-LEN                 PIC S9(9) COMP-5.
-       01  WS-APP-KEY                 PIC X(100).
+       01  WS-CSRF-TOKEN              PIC X(64).
        01  WS-BUF                     PIC X(200).
        01  WS-BUF-LEN                 PIC S9(9) COMP-5.
 
@@ -305,12 +305,10 @@
            END-PERFORM.
 
        EMIT-CSRF.
-           CALL 'ENV' USING BY CONTENT 'APP_KEY' BY REFERENCE WS-APP-KEY
+           CALL 'CSRF-TOKEN' USING WS-CSRF-TOKEN
            MOVE SPACES TO WS-BUF
            STRING '<input type="hidden" name="_token" value="'
-                  DELIMITED BY SIZE
-                  FUNCTION TRIM(WS-APP-KEY) DELIMITED BY SIZE
-                  '">' DELIMITED BY SIZE
+                  WS-CSRF-TOKEN '">' DELIMITED BY SIZE
                   INTO WS-BUF
            END-STRING
            PERFORM APPEND-BUF.

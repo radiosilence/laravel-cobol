@@ -30,9 +30,10 @@ it "sends a Date header"
     assert_header " GMT"
 
 it "decodes a chunked request body"
-    key="$(dotenv APP_KEY)"
-    raw "POST /users HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n6\r\n_token\r\n$(printf '%x' $((${#key} + 1)))\r\n=$key\r\nB\r\n&email=nope\r\n0\r\n\r\n"
+    csrf
+    raw "POST /users HTTP/1.1\r\nHost: t\r\nCookie: $CSRF_COOKIE\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n6\r\n_token\r\n$(printf '%x' $((${#CSRF_TOKEN} + 1)))\r\n=$CSRF_TOKEN\r\nB\r\n&email=nope\r\n0\r\n\r\n"
     assert_status 422
+    csrf_forget
 
 it "says 100 Continue before the body when the client expects it"
     exec 4<>"/dev/tcp/127.0.0.1/${TEST_URL##*:}"
