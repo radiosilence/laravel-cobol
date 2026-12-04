@@ -342,13 +342,17 @@
                EXIT PARAGRAPH
            END-IF
            MOVE FREE-SLOT(WS-FREE-TOP) TO WS-C
-           SUBTRACT 1 FROM WS-FREE-TOP
-           IF WS-C > WS-HIGH
-               MOVE WS-C TO WS-HIGH
-           END-IF
            IF CONN-IN-PTR(WS-C) = NULL
                ALLOCATE IN-SIZE CHARACTERS
                    RETURNING CONN-IN-PTR(WS-C)
+               IF CONN-IN-PTR(WS-C) = NULL
+                   PERFORM REFUSE-CONNECTION
+                   EXIT PARAGRAPH
+               END-IF
+           END-IF
+           SUBTRACT 1 FROM WS-FREE-TOP
+           IF WS-C > WS-HIGH
+               MOVE WS-C TO WS-HIGH
            END-IF
            MOVE WS-FD TO CONN-FD(WS-C)
            SET CONN-READING(WS-C) TO TRUE
@@ -366,9 +370,13 @@
            COMPUTE WS-CTL-EVENTS = EPOLLIN + EPOLLRDHUP
            MOVE WS-C TO WS-CTL-DATA
            PERFORM EPOLL-CTL
-           ADD 1 TO WS-ACTIVE.
+           ADD 1 TO WS-ACTIVE
+      *>   A socket epoll will not watch would hold its slot forever.
+           IF WS-RC NOT = 0
+               PERFORM CLOSE-CONNECTION
+           END-IF.
 
-      *> Every slot is taken: answer 503 without reading anything.
+      *> No slot or no memory: answer 503 without reading anything.
        REFUSE-CONNECTION.
            MOVE 503 TO WS-STATUS
            MOVE 'IEF099I ALL INITIATORS BUSY. TRY AGAIN SHORTLY.'
@@ -453,7 +461,11 @@
            CALL 'send' USING BY VALUE CONN-FD(WS-C)
                              BY REFERENCE WS-CONTINUE-Z
                              BY VALUE WS-LEN BY VALUE MSG-NOSIGNAL
-               RETURNING WS-RC.
+               RETURNING WS-RC
+      *>   Half an interim response would run into the final one.
+           IF WS-RC >= 0 AND WS-RC < 25
+               PERFORM CLOSE-CONNECTION
+           END-IF.
 
        HANDLE-REQUEST.
            MOVE 'N' TO CONN-CONTINUED(WS-C)
@@ -517,6 +529,10 @@
            MOVE 0 TO CONN-OUT-OFF(WS-C)
            ALLOCATE CONN-OUT-LEN(WS-C) CHARACTERS
                RETURNING CONN-OUT-PTR(WS-C)
+           IF CONN-OUT-PTR(WS-C) = NULL
+               PERFORM CLOSE-CONNECTION
+               EXIT PARAGRAPH
+           END-IF
            SET ADDRESS OF LK-OUT TO CONN-OUT-PTR(WS-C)
            MOVE WS-OUT(WS-GOT + 1:CONN-OUT-LEN(WS-C))
                TO LK-OUT(1:CONN-OUT-LEN(WS-C))

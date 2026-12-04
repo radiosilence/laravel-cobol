@@ -57,6 +57,22 @@ it "refuses malformed requests with 400"
     raw 'POST / HTTP/1.1\r\nHost: t\r\nContent-Length: 3\r\nContent-Length: 4\r\n\r\n'
     assert_status 400
 
+it "refuses bare CR and LF wherever a line could end"
+    raw '\nGET /up HTTP/1.1\r\nHost: t\r\n\r\n'
+    assert_status 400
+    raw 'POST /up HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n1;a\nb\r\nx\r\n0\r\n\r\n'
+    assert_status 400
+    raw 'POST /up HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nnot a trailer\r\n\r\n'
+    assert_status 400
+    raw 'POST /up HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-T: a\rb\r\n\r\n'
+    assert_status 400
+
+it "accepts empty lines before a request and well-formed trailers"
+    raw '\r\nGET /up HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n'
+    assert_status 200
+    raw 'GET /up HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n1;name=val\r\nx\r\n0\r\nX-Trailer: 1\r\n\r\n'
+    assert_status 200
+
 it "refuses what does not fit the copybooks"
     raw "POST /users HTTP/1.1\r\nHost: t\r\nContent-Length: 4001\r\n\r\n"
     assert_status 413

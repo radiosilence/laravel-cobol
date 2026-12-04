@@ -229,8 +229,10 @@
                END-STRING
                PERFORM FAIL
            END-IF
-           MOVE FUNCTION NUMVAL(WS-ENV) TO WS-ENV-NUM
-           IF WS-ENV-NUM < WS-ENV-MIN OR WS-ENV-NUM > WS-ENV-MAX
+           IF FUNCTION NUMVAL(WS-ENV) NOT =
+                   FUNCTION INTEGER(FUNCTION NUMVAL(WS-ENV))
+              OR FUNCTION NUMVAL(WS-ENV) < WS-ENV-MIN
+              OR FUNCTION NUMVAL(WS-ENV) > WS-ENV-MAX
                MOVE SPACES TO WS-MSG
                MOVE WS-ENV-MAX TO WS-NUM-ED
                STRING 'IEF642I ' FUNCTION TRIM(WS-ENV-NAME)
@@ -239,7 +241,8 @@
                       DELIMITED BY SIZE INTO WS-MSG
                END-STRING
                PERFORM FAIL
-           END-IF.
+           END-IF
+           MOVE FUNCTION NUMVAL(WS-ENV) TO WS-ENV-NUM.
 
       *> One worker per CPU this container may use: the online CPUs,
       *> capped by the cgroup quota that docker --cpus sets.
@@ -362,6 +365,10 @@
            END-IF
            CALL 'listen' USING BY VALUE OC-LISTEN-FD BY VALUE 4096
                RETURNING WS-RC
+           IF WS-RC NOT = 0
+               MOVE 'IEF450I COBTANE - LISTEN() FAILED' TO WS-MSG
+               PERFORM FAIL
+           END-IF
            MOVE 'Y' TO WS-LISTEN-OPEN.
 
        CLOSE-LISTENER.

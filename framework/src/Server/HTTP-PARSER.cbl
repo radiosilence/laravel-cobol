@@ -90,12 +90,13 @@
            MOVE 'N' TO HX-KEEP-ALIVE HX-HEAD HX-EXPECT-CONTINUE
            MOVE 1 TO HX-MINOR-VERSION
 
-      *>   Clients may send blank lines between requests.
+      *>   Clients may send empty lines between requests. Only CRLF
+      *>   counts: a bare CR or LF is left for the request line to
+      *>   refuse.
            MOVE 1 TO WS-START
-           PERFORM UNTIL WS-START > LK-LEN
-                   OR (LK-BUF(WS-START:1) NOT = X'0D'
-                       AND LK-BUF(WS-START:1) NOT = X'0A')
-               ADD 1 TO WS-START
+           PERFORM UNTIL WS-START >= LK-LEN
+                   OR LK-BUF(WS-START:2) NOT = WS-CRLF
+               ADD 2 TO WS-START
            END-PERFORM
            IF WS-START > LK-LEN
                GOBACK
@@ -509,14 +510,40 @@
            END-PERFORM
            IF WS-DIGITS = 0
                PERFORM REFUSE
+           END-IF
+      *>   Extensions are ignored, but a control character in one,
+      *>   a bare CR or LF above all, is refused: another parser may
+      *>   end the line there and read a different body.
+           IF WS-I < WS-POS + WS-LL
+               IF LK-BUF(WS-I:WS-POS + WS-LL - WS-I)
+                       IS NOT FIELD-CHAR
+                   PERFORM REFUSE
+               END-IF
            END-IF.
 
+      *> Trailer fields are discarded, but each must be a well-formed
+      *> field line, for the same reason as the chunk extensions.
        SKIP-TRAILERS.
            PERFORM FOREVER
                PERFORM FIND-LINE
-               COMPUTE WS-POS = WS-POS + WS-LL + 2
                IF WS-LL = 0
-                   COMPUTE HX-CONSUMED = WS-POS - 1
+                   COMPUTE HX-CONSUMED = WS-POS + 1
                    EXIT PERFORM
                END-IF
+               PERFORM CHECK-TRAILER
+               COMPUTE WS-POS = WS-POS + WS-LL + 2
            END-PERFORM.
+
+       CHECK-TRAILER.
+           IF LK-BUF(WS-POS:WS-LL) IS NOT FIELD-CHAR
+               PERFORM REFUSE
+           END-IF
+           MOVE 0 TO WS-COLON
+           INSPECT LK-BUF(WS-POS:WS-LL) TALLYING WS-COLON
+               FOR CHARACTERS BEFORE INITIAL ':'
+           IF WS-COLON = 0 OR WS-COLON >= WS-LL
+               PERFORM REFUSE
+           END-IF
+           IF LK-BUF(WS-POS:WS-COLON) IS NOT TCHAR
+               PERFORM REFUSE
+           END-IF.
