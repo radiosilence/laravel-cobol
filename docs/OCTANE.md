@@ -1,72 +1,142 @@
 # Octane
 
-Octane is the HTTP server that runs a Laravel for COBOL application. It is written in COBOL, speaks HTTP/1.0 and HTTP/1.1, and keeps the application loaded between requests, as Laravel Octane does for PHP. `./build/index` starts it. Settings, deployment and request limits are in the [README](../README.md#deployment); this document describes how the server works and why it is built this way.
+- [Introduction](#introduction)
+- [Server prerequisites](#server-prerequisites)
+- [Serving your application](#serving-your-application)
+- [Serving behind a proxy](#serving-behind-a-proxy)
+- [Configuration](#configuration)
+- [WORKING-STORAGE and Octane](#working-storage-and-octane)
+- [Limits](#limits)
+- [Logs](#logs)
+- [Under the hood](#under-the-hood)
+- [Compared with Laravel Octane](#compared-with-laravel-octane)
 
-| Program | Role |
-| --- | --- |
-| `framework/src/Server/HTTP-SERVER.cbl` | The master: configuration, the listening socket, forking and supervising workers, reload and shutdown |
-| `framework/src/Server/HTTP-WORKER.cbl` | A worker: the `epoll` loop, connections, timeouts, writing responses |
-| `framework/src/Server/HTTP-PARSER.cbl` | Parses one request from a connection's buffer into the `REQUEST` copybook |
-| `framework/src/Http/RESPONSE-SEND.cbl` | Serialises `RESPONSE` into a status line, headers and body |
+## Introduction
 
-The copybooks `LIBC`, `OCTANE-CONFIG` and `HTTP-EXCHANGE` hold the libc constants, the settings the master hands to each worker, and the per-request framing state shared by the parser, the worker and `RESPONSE-SEND`.
+Octane supercharges your application's performance by serving it from a high-powered application server written in COBOL. Octane boots your application once, keeps it in memory, and then feeds it requests at speeds previously reserved for the overnight batch run.
 
-## Processes
+Laravel Octane needs FrankenPHP, Swoole or RoadRunner. There is no Swoole for COBOL, so we wrote one: about 2,000 lines of COBOL in `framework/src/Server`, and not a single line of C.
 
-The master reads its settings, binds one listening socket and forks one worker per CPU. The CPU count is the number of online CPUs, capped by the cgroup quota in `/sys/fs/cgroup/cpu.max`, so `docker run --cpus 1` gives one worker. Each worker boots the framework once (`BOOTSTRAP` registers the routes and middleware) and then serves requests until it is told to stop.
+| Program | What it does | On a mainframe |
+| ------- | ------------ | -------------- |
+| `HTTP-SERVER.cbl` | The master. Binds the port, forks the workers, restarts the ones that fall over, reloads and stops them | JES2 |
+| `HTTP-WORKER.cbl` | A worker. Runs an `epoll` loop over its connections and hands each request to your application | An initiator |
+| `HTTP-PARSER.cbl` | Reads one request into the `REQUEST` copybook, or refuses it | Data entry, strict |
+| `RESPONSE-SEND.cbl` | Turns `RESPONSE` into a status line, headers and a body | The line printer |
 
-There are no threads. libcob is not thread-safe, and every program's `WORKING-STORAGE` is a single static block per process, so two requests in one process at the same time would share every variable. Separate processes share nothing, and throughput grows with the number of CPUs.
+## Server prerequisites
 
-The master never calls the application's programs. Workers load them after the fork, on their first `CALL`, so a worker started after `./cobtisan build` runs the new build. That is what makes reloading possible without a restart. The master itself runs only `INDEX`, `HTTP-SERVER` and `LOAD-ENVIRONMENT`, so a change to any of them needs a full restart; `cobtisan build` says so when it happens.
+Octane requires Linux 4.5 or later, for `epoll` with `EPOLLEXCLUSIVE`. Docker brings one along on macOS and Windows. z/OS support is with sales.
 
-All workers wait on the same listening socket, registered with `EPOLLEXCLUSIVE` so that the kernel wakes one worker per new connection rather than all of them. A `SO_REUSEPORT` socket per worker would also spread the load, but it gives each worker its own backlog, and the connections queued on a worker's socket are lost when that worker is reloaded or recycled. With one shared socket the backlog belongs to the master, and a worker that stops accepting leaves its share to the others.
+## Serving your application
 
-## The worker loop
+```bash
+./cobtisan serve
+```
 
-Each worker runs a level-triggered `epoll` loop with three kinds of entry: the listening socket, a `signalfd`, and one entry per connection. An entry's data field holds 0 for the listener, -1 for the signals, and otherwise the connection's slot in a table of up to `OCTANE_MAX_CONNECTIONS` slots. Free slots are kept on a stack. Slots closed during a batch of events are released only after the batch, so a late event in the same batch cannot reach a new connection that took the slot over.
+By default Octane listens on port 8000. In Docker, pick another port with `APP_PORT` in `.env` and leave `OCTANE_PORT` alone: the container keeps listening on 8000. Inside the container, the server itself is `./build/index`, which is what `serve` and the production image both run in the end.
 
-A connection is in one of three states:
+### Specifying the worker count
 
-- **Reading.** Input is appended to the connection's 16 KB buffer, allocated when the slot is first used and kept for the slot's next connection. After each read the parser is called on the buffer. A complete request is handed to `HTTP-KERNEL`, its response is written, and the request's bytes are dropped from the front of the buffer. The loop repeats while the buffer holds another complete request, so pipelined requests are answered in order.
-- **Writing.** If `send` takes only part of a response, the rest is copied to a heap buffer and the connection waits for `EPOLLOUT`. It reads nothing until the response is out, which also keeps pipelined responses in order.
-- **Closing.** After an error response, or a request that asked to close while more input had arrived, the worker half-closes the socket and reads and discards input until the client hangs up or two seconds pass. Closing a socket with unread input makes the kernel send a reset, and a reset can destroy the response before the client reads it.
+Octane starts one worker per CPU it may use, so `docker run --cpus 2` gets two workers and a 64-core box gets 64. To choose for yourself:
 
-Requests run synchronously inside the loop, as handlers do in Node. A request is CPU work plus reads of local indexed files, so nothing would be gained by suspending it; the loop exists so that one worker can hold many idle keep-alive connections and slow clients at once.
+```dotenv
+OCTANE_WORKERS=4
+```
 
-Once a second the worker refreshes the `Date` header, which it formats once per second rather than per response, and checks every connection's deadline. A connection that is idle between requests is closed after `OCTANE_KEEPALIVE_TIMEOUT`. One that has sent part of a request receives 408 after `OCTANE_REQUEST_TIMEOUT`, and one that has not read its response within the same time is closed. The clock counts whole seconds, so a timeout of n seconds ends between n and n + 1 seconds after it starts.
+### Specifying the max request count
 
-When every slot is taken, a new connection receives 503 and is closed without being read. When the process runs out of file descriptors, the worker stops accepting for one second instead of spinning on a listener that stays readable. The master raises the descriptor limit to its hard maximum before forking.
+To help prevent stray memory leaks, Octane can gracefully restart a worker once it has handled a given number of requests:
 
-## Signals and lifecycle
+```dotenv
+OCTANE_MAX_REQUESTS=500
+```
 
-No signal handler ever runs. The master blocks `SIGHUP`, `SIGINT`, `SIGQUIT`, `SIGTERM`, `SIGCHLD` and `SIGPIPE` and collects them with `sigtimedwait`, waking at least once a second to restart workers whose delay has passed. Workers inherit the mask across `fork` and read the same signals from a `signalfd` in their `epoll` set. A handler would interrupt COBOL at an arbitrary statement, and nothing in a COBOL program is safe to touch from one.
+The default, `0`, never restarts it. A COBOL program's memory is mostly fixed when it compiles, so there is less to leak than you might expect, but the option is there for those who have met your code.
 
-| Event | What happens |
-| --- | --- |
-| `SIGTERM`, `SIGINT` or `SIGQUIT` to the master | The master closes its listening socket and signals the workers. Each worker stops accepting, closes its idle connections, answers the requests in flight with `Connection: close` and exits. After `OCTANE_SHUTDOWN_TIMEOUT` the master kills what is left. A second signal stops everything at once. |
-| `SIGHUP` to the master | The master re-reads `.env`, then for each worker starts a replacement and sends the old one `SIGTERM`, so it drains as above while the new one takes new connections. |
-| A worker exits | The master starts another. If the worker failed (a non-zero return code or a signal) within two seconds of starting, the replacement waits 1 second, doubling on each repeated failure up to 30, so a broken build does not become a fork loop. |
-| `OCTANE_MAX_REQUESTS` reached | The worker answers its last request with `Connection: close`, drains and exits with return code 0, and the master replaces it at once, as PHP-FPM's `pm.max_requests` does. |
-| The master dies | Workers have asked the kernel for `SIGTERM` when their parent exits (`PR_SET_PDEATHSIG`), so they drain and exit rather than run unsupervised. |
+### Reloading the workers
 
-## Application state between requests
+```bash
+./cobtisan octane:reload
+```
 
-A worker serves thousands of requests with the same loaded programs, and a COBOL program's `WORKING-STORAGE` keeps its values from one `CALL` to the next. A field a controller set for one request still holds that value at the start of the next. This is the same contract Laravel Octane imposes on PHP applications: a controller sets every field it reads before reading it. The generated controllers do.
+Octane starts a fresh worker for each old one, and the old ones finish their requests before they leave. Nothing is dropped and nothing restarts. Your application's `.env` is read again on the way.
 
-Resetting state for the application, with `CANCEL` after each request or by generating programs `IS INITIAL`, was rejected: re-initialising a controller's `WORKING-STORAGE` costs about as much as the request itself. For the same reason the request path avoids `INITIALIZE` on large records. `RESPONSE` is 64 KB and `VIEW-DATA` 320 KB, so the framework resets the counts and lengths that say how much of them is in use (`MOVE 0 TO VD-COUNT` empties a view) rather than the records themselves.
+`./cobtisan build` reloads for you after every build, so there is no `--watch`. You submit the build yourself, as is traditional. Three programs run in the master, which never reloads: `INDEX`, `HTTP-SERVER` and `LOAD-ENVIRONMENT`. When you change one of them, `build` tells you to restart.
 
-With `APP_ENV=production` each worker keeps every template it has read, as `php artisan view:cache` would; edited templates are picked up by `./cobtisan octane:reload`. In other environments templates are read on every render.
+### Stopping the server
 
-## HTTP
+```bash
+./cobtisan octane:stop
+```
 
-The parser accepts what a reverse proxy or a well-behaved client sends: HTTP/1.0 and 1.1, keep-alive in both, pipelining, `Content-Length` and chunked request bodies with trailers, `Expect: 100-continue`, `HEAD`, and absolute-form targets. HTTP/1.1 requests need exactly one `Host` header.
+`Ctrl+C` and `docker stop` do the same. Octane stops accepting connections, closes the idle ones, answers the requests already in flight with `Connection: close`, and exits. Anything still running after `OCTANE_SHUTDOWN_TIMEOUT` (8 seconds, comfortably inside Docker's 10) is cancelled. A second `Ctrl+C` stops everything at once, for the impatient.
 
-It refuses messages whose length two parsers could read differently: `Content-Length` together with `Transfer-Encoding`, two different `Content-Length` values, a `Transfer-Encoding` other than `chunked`, obsolete line folding, and whitespace between a header name and its colon. Those differences between a proxy and the server behind it are what request smuggling exploits, so a message Octane accepts has only one reading.
+## Serving behind a proxy
 
-The `REQUEST` copybook has fixed sizes, and a request that does not fit is refused before the application sees it, rather than truncated. The limits are listed in the [README](../README.md#limits). Error responses close the connection, with a body in the style of a z/OS message:
+Octane speaks HTTP/1.0 and HTTP/1.1, in plain text, as was customary. For TLS and HTTP/2, put nginx, Caddy, Traefik or a load balancer in front of it, and point its health check at `GET /up`:
+
+```
+$ curl localhost:8000/up
+IEE114I APPLICATION UP
+```
+
+Octane is strict about where one request ends and the next begins. It refuses `Content-Length` together with `Transfer-Encoding`, two different `Content-Length` values, any `Transfer-Encoding` but `chunked`, folded header lines, and whitespace before a header's colon. A proxy and a server that disagree about those are how request smuggling works, so a request Octane accepts can only be read one way. COBOL has never trusted free-form input, and it is not about to start.
+
+## Configuration
+
+Octane reads its settings from the environment, then from `.env`, when it starts. They are read once: `octane:reload` refreshes your application's `.env`, but a change to an `OCTANE_` setting needs a restart.
+
+| Variable                   | Default     | Meaning |
+| -------------------------- | ----------- | ------- |
+| `OCTANE_HOST`              | `0.0.0.0`   | IPv4 address to listen on |
+| `OCTANE_PORT`              | `8000`      | Port to listen on |
+| `OCTANE_WORKERS`           | one per CPU | Worker processes, at most 64. The count respects the container's CPU limit |
+| `OCTANE_MAX_CONNECTIONS`   | `1024`      | Open connections per worker, at most 4096. The next one gets 503 |
+| `OCTANE_MAX_REQUESTS`      | `0`         | Restart a worker after this many requests. `0` never does |
+| `OCTANE_KEEPALIVE_TIMEOUT` | `5`         | Seconds an idle keep-alive connection stays open |
+| `OCTANE_REQUEST_TIMEOUT`   | `10`        | Seconds to send a whole request (or 408), and to read a whole response |
+| `OCTANE_SHUTDOWN_TIMEOUT`  | `8`         | Seconds to finish the requests in flight after a stop |
+
+With `APP_ENV=production`, the production image's default, each worker reads a template once and keeps it, as `view:cache` would. Edited a template? `./cobtisan octane:reload`.
+
+## WORKING-STORAGE and Octane
+
+Since Octane boots your application once and keeps it in memory while serving requests, there are a few caveats you should consider while building your application.
+
+A COBOL program's `WORKING-STORAGE` is allocated once and keeps its values from one `CALL` to the next. Under CGI, "once" meant one request. Under Octane it means thousands, so whatever the last request left in a field is still there when the next one arrives. Set everything you read:
+
+```cobol
+       SHOW-ACTION.
+      *>   The last request's view is still in VIEW-DATA.
+           MOVE 0 TO VD-COUNT OF VIEW-DATA
+           CALL 'VIEW-SET' USING VIEW-DATA BY CONTENT 'USER-NAME'
+                                 USER-NAME
+```
+
+The generated controllers already do. `MOVE 0 TO VD-COUNT` empties a view; `INITIALIZE VIEW-DATA` would too, by clearing all 320 KB of it on every request. Octane could also `CANCEL` your programs after each request and start them fresh, but that costs about as much as the request itself, so it doesn't.
+
+> [!TIP]
+> Laravel Octane asks the same of PHP developers, who didn't enjoy it either.
+
+## Limits
+
+Requests are parsed into the `REQUEST` copybook, so they have to fit it. Anything larger is refused before your application sees it, rather than quietly truncated.
+
+| Part                               | Limit                      | Otherwise |
+| ---------------------------------- | -------------------------- | --------- |
+| Request line and headers           | 8 KB                       | 431 |
+| Headers                            | 32, values up to 512 bytes | 431 |
+| Path / query string                | 200 / 1000 bytes           | 414 |
+| Body (`Content-Length` or chunked) | 4000 bytes                 | 413 |
+| Response body                      | 64,000 bytes               | Truncated. It's `RES-BODY` |
+
+Fixed-length records have run the world's banks for sixty years. Your headers will cope.
+
+Every refusal comes with a message, in the house style:
 
 | Status | Body |
-| --- | --- |
+| ------ | ---- |
 | 400 | `IEC020I MALFORMED REQUEST.` |
 | 408 | `IEC030I THE BATCH WINDOW CLOSED.` |
 | 413 | `IEC031I REQ-BODY IS PIC X(4000).` |
@@ -77,38 +147,87 @@ The `REQUEST` copybook has fixed sizes, and a request that does not fit is refus
 | 503 | `IEF099I ALL INITIATORS BUSY. TRY AGAIN SHORTLY.` |
 | 505 | `IEC036I HTTP/1.0 AND HTTP/1.1 ONLY.` |
 
-TLS and HTTP/2 are left to a reverse proxy, as they would be for a Node or axum service.
-
-## Calling libc from COBOL
-
-There is no C in the repository. `socket`, `accept4`, `epoll_wait`, `signalfd`, `fork` and the rest are reached with an ordinary dynamic `CALL`, and their arguments are passed `BY VALUE` or `BY REFERENCE` as C expects. A few details make that work:
-
-- **`errno`** comes from `CALL 'CBL_GC_HOSTED' USING ptr BY CONTENT 'errno'`, which returns its address once; a `PIC S9(9) COMP-5` linkage item is then based on it. In cobc 3.1, `CALL ... RETURNING` a pointer does not compile, and returning into `PIC S9(18)` truncates to an `int`.
-- **`size_t` arguments** are `PIC S9(18) COMP-5` items passed `BY VALUE`, so the callee's 64-bit register is fully defined. A four-byte item leaves the upper half of the register undefined on arm64.
-- **Byte order.** `BINARY` and `COMP-X` items are big-endian, so a port held in `PIC 9(4) BINARY` is already in network byte order, with no `htons`.
-- **`struct epoll_event`** is packed to 12 bytes, with its data at offset 4, on x86-64, and is 16 bytes, with its data at offset 8, elsewhere. The worker reads the machine name from `uname` to choose. Slot numbers fill the whole 64-bit data field, so byte order does not matter when reading it back.
-- **Event flags.** COBOL has no bitwise AND, so `DECODE-FLAGS` takes the flags apart by subtraction from the highest bit down.
-- **Heap buffers** for connection input and unsent output come from `ALLOCATE n CHARACTERS RETURNING ptr` and `FREE`, and are addressed through `SET ADDRESS OF` a linkage item.
-- **Logging.** `DISPLAY` writes a line in several pieces, which interleave when several processes share standard error, so each log line is built in a buffer and written with a single `write(2)`.
-
 ## Logs
 
-The master and the workers log to standard error. Each request adds an `IEF403I` line to `storage/logs/SYSOUT.log`.
+Octane logs to standard error in JES2's own words. Each request also adds an `IEF403I` line to `storage/logs/SYSOUT.log`.
 
 | Message | Meaning |
-| --- | --- |
-| `$HASP373 OCTANE STARTED - INIT n - PID p` | Worker `n` started |
-| `$HASP395 OCTANE ENDED - INIT n - RC=r` | Worker `n` exited with return code `r` |
-| `IEF404I OCTANE INIT n - ENDED AFTER k REQUEST(S)` | Worker `n`'s own summary as it exits |
-| `IEF450I OCTANE INIT n - ABEND=Sxxx (SIGNAL s)` | Worker `n` was killed by a signal: S0C4 for a segmentation fault, S222 for `SIGKILL` |
-| `IEF450I OCTANE - ...` | A system call failed: the port is in use, or `bind`, `fork` or `epoll` failed |
+| ------- | ------- |
+| `$HASP373 OCTANE   STARTED - INIT n - PID p` | Worker `n` started |
+| `$HASP395 OCTANE   ENDED - INIT n - RC=r` | Worker `n` exited with return code `r` |
+| `IEF404I OCTANE   INIT n - ENDED AFTER k REQUEST(S)` | Worker `n` says goodbye |
+| `IEF450I OCTANE   INIT n - ABEND=S0C4 (SIGNAL 11)` | Worker `n` crashed. `S0C4` is a segmentation fault, `S222` a `SIGKILL` |
+| `IEF450I OCTANE - ...` | A system call failed: the port is in use, or `bind`, `fork` or `epoll` gave up |
 | `IEF642I ...` | A setting is not a number, is out of range, or is not an IPv4 address |
-| `$HASP000 OCTANE RELOADING INITIATORS` | `SIGHUP` received |
-| `$HASP607 OCTANE DRAINING` | Shutdown has begun |
-| `$HASP099 ALL AVAILABLE FUNCTIONS COMPLETE` | Every worker has exited and the master is about to |
+| `$HASP000 OCTANE   RELOADING INITIATORS` | `octane:reload` |
+| `$HASP607 OCTANE   DRAINING` | `octane:stop` |
+| `$HASP099 ALL AVAILABLE FUNCTIONS COMPLETE` | Everyone has gone home |
 
-## Alternatives considered
+## Under the hood
 
-- **FastCGI or SCGI behind lighttpd.** FastCGI is a binary record protocol, so it means parsing those records in COBOL or linking libfcgi, and either protocol keeps a second server and a second hop. Behind a reverse proxy, the HTTP subset Octane implements is about as much COBOL as either protocol.
-- **io_uring.** Its rings need memory barriers COBOL cannot express, liburing's helpers are inline functions with no symbol to `CALL`, and Docker's default seccomp profile blocks its system calls.
-- **Blocking `accept` in each worker** (classic prefork) would serve one connection per process at a time, so keep-alive and slow clients would each hold a whole worker.
+You don't need any of this to use Octane. Understanding remains optional.
+
+### Processes
+
+The master forks the workers and supervises them; each worker boots the framework once and serves requests until it is told to stop. There are no threads. libcob is not thread-safe, and every program's `WORKING-STORAGE` is one static block per process, so two requests in one process at once would share every variable. Processes share nothing, and throughput grows with the number of CPUs.
+
+The master never `CALL`s your application. Workers load your programs after the fork, on their first `CALL`, which is why a fresh worker runs a fresh build and why reloading needs no restart.
+
+All workers wait on one listening socket, registered with `EPOLLEXCLUSIVE` so the kernel wakes one worker per new connection instead of all of them. A `SO_REUSEPORT` socket per worker would spread the load too, but each worker would then own a backlog, and a worker that is reloaded takes its queued connections with it. With one socket, the backlog belongs to the master.
+
+### The worker loop
+
+Each worker runs a level-triggered `epoll` loop over the listening socket, a `signalfd` and its connections, the way Node does, but in the `PROCEDURE DIVISION`. A connection's entry carries its slot number in a table of up to `OCTANE_MAX_CONNECTIONS`. Slots closed during a batch of events are only freed after the batch, so a late event cannot land on the next connection to take the slot.
+
+A connection is always doing one of three things:
+
+- **Reading.** Input goes into the connection's 16 KB buffer, and the parser runs after every read. Each complete request goes to `HTTP-KERNEL`, its response is written, and its bytes leave the front of the buffer. If another complete request is waiting behind it, that one goes next, so pipelined requests are answered in order.
+- **Writing.** If the socket takes only part of a response, the rest waits in a heap buffer for `EPOLLOUT`. The connection reads nothing more until it is out.
+- **Closing.** After an error, the worker half-closes the socket and reads whatever the client is still sending, for up to two seconds, before closing. Closing with unread input makes the kernel send a reset, and a reset can destroy the error message before the client reads it.
+
+Requests run synchronously inside the loop. Your controller is CPU work plus a read of an indexed file, so nothing would be gained by suspending it; the loop is there so that one worker can hold many idle keep-alive connections and slow clients at once.
+
+Once a second, the worker rewrites the `Date` header and checks deadlines: idle keep-alive connections are closed, half-sent requests get 408, and clients that stopped reading their response are dropped. The clock counts whole seconds, so a 5-second timeout ends 5 to 6 seconds in. When every slot is taken, the next connection gets 503 without being read. When the process runs out of file descriptors, the worker stops accepting for a second rather than spin.
+
+### Signals
+
+No signal handler ever runs. The master blocks `SIGHUP`, `SIGINT`, `SIGQUIT`, `SIGTERM`, `SIGCHLD` and `SIGPIPE` and collects them with `sigtimedwait`; workers inherit the mask and read the same signals from a `signalfd` in their `epoll` loop. A handler would interrupt COBOL at an arbitrary statement, and nothing in a COBOL program is safe to touch from one.
+
+| Event | What happens |
+| ----- | ------------ |
+| `SIGTERM`, `SIGINT` or `SIGQUIT` | The master closes the listening socket and tells the workers to drain, as in [Stopping the server](#stopping-the-server) |
+| `SIGHUP` | The master re-reads `.env` and replaces the workers, as in [Reloading the workers](#reloading-the-workers) |
+| A worker exits | The master starts another. One that fails within two seconds of starting waits a second before the next attempt, doubling each time up to 30, so a broken build does not become a fork bomb |
+| `OCTANE_MAX_REQUESTS` reached | The worker drains and exits with `RC=0`, and is replaced at once |
+| The master dies | The workers asked the kernel for a `SIGTERM` if that happened (`PR_SET_PDEATHSIG`), so they drain and leave rather than run unsupervised |
+
+### Calling libc from COBOL
+
+There is no C in the repository. `socket`, `accept4`, `epoll_wait`, `signalfd`, `fork` and the rest are reached with an ordinary dynamic `CALL`, and a certain amount of nerve.
+
+- **`errno`** comes from `CALL 'CBL_GC_HOSTED' USING ptr BY CONTENT 'errno'`, which returns its address once, and a `PIC S9(9) COMP-5` linkage item is based on it. In cobc 3.1, `CALL ... RETURNING` a pointer does not compile, and returning into `PIC S9(18)` truncates to an `int`.
+- **`size_t` arguments** are `PIC S9(18) COMP-5`, passed `BY VALUE`, so the callee's 64-bit register is fully defined. A four-byte item leaves the upper half to chance on arm64.
+- **Byte order.** `BINARY` items are big-endian, so a port in `PIC 9(4) BINARY` is already in network byte order. `htons` was never needed. COBOL was there first.
+- **`struct epoll_event`** is packed to 12 bytes on x86-64, with its data at offset 4, and is 16 bytes everywhere else, with its data at offset 8. The worker asks `uname` which machine it is on.
+- **Event flags.** COBOL has no bitwise AND, so `DECODE-FLAGS` takes the flags apart by subtraction, from the highest bit down.
+- **Heap buffers** come from `ALLOCATE n CHARACTERS RETURNING ptr` and `FREE`, and are read through `SET ADDRESS OF`.
+- **Logging.** `DISPLAY` writes a line in several pieces, and the pieces of several processes interleave, so every log line goes out in one `write(2)`.
+
+## Compared with Laravel Octane
+
+| Laravel Octane | Here |
+| -------------- | ---- |
+| FrankenPHP, Swoole or RoadRunner | COBOL |
+| `php artisan octane:start` | `./cobtisan serve` |
+| `--watch` | `./cobtisan build`, submitted by hand |
+| `--max-requests=500` | `OCTANE_MAX_REQUESTS=500` |
+| `Octane::concurrently()` | No threads. Submit two jobs |
+| Ticks and intervals | Queues as JCL batch jobs: 🗓️ Planned |
+| The Octane cache and tables | Indexed files. They were here first |
+| HTTPS | Your proxy |
+
+Some roads not taken:
+
+- **FastCGI or SCGI behind lighttpd.** FastCGI is a binary record protocol, so it means parsing records in COBOL or linking libfcgi, and either way lighttpd stays as a second server and a second hop. Behind a proxy, the slice of HTTP that Octane implements is about as much COBOL as either protocol.
+- **io_uring.** Its rings need memory barriers COBOL cannot express, liburing's helpers are inline functions with nothing to `CALL`, and Docker's default seccomp profile blocks it anyway, which settled the matter.
+- **Blocking `accept` in each worker**, the classic prefork server. One connection per process at a time means every keep-alive client and every slow phone holds a whole worker.

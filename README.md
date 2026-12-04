@@ -95,6 +95,7 @@ Laravel for COBOL aims to deliver the familiar Laravel experience:
 - 📦 **Enterprise-grade batch processing** — queues are just batch jobs with better marketing
 - 🧩 **Dependency injection** — via `CALL ... USING`, the original service container
 - 🔐 **Authentication and authorization** — RACF-compatible, naturally
+- ⚡ **Octane** — a high-performance HTTP server, written in COBOL, because nobody else was going to
 - 🤖 **AI-powered development workflows** — the only way anyone will write this
 - 🏢 **First-class mainframe deployment** — z/OS is our Forge
 - 🕰️ **Backward compatibility** — with technology older than most developers
@@ -219,7 +220,7 @@ Built in: `AUTH` (RACF-compatible: send `X-RACF-User: IBMUSER`), `VERIFY-CSRF-TO
 
 ```bash
 ./cobtisan serve                    # docker compose up
-./cobtisan octane:reload            # new workers, old ones drain
+./cobtisan octane:reload            # fresh initiators, nobody dropped
 ./cobtisan route:list
 ./cobtisan make:controller POST     # 58 lines. You're welcome.
 ./cobtisan make:middleware LOG-REQUEST
@@ -239,8 +240,8 @@ Built in: `AUTH` (RACF-compatible: send `X-RACF-User: IBMUSER`), `VERIFY-CSRF-TO
 | Component            | Supported                                            |
 | -------------------- | ---------------------------------------------------- |
 | Runtime              | Docker. The image brings GnuCOBOL 3.1                |
-| Web server           | None. It is written in COBOL now                     |
-| Kernel               | Linux 4.5+ (`epoll` with `EPOLLEXCLUSIVE`)           |
+| Web server           | Not needed. We wrote one in COBOL                    |
+| Kernel               | Linux 4.5+, for `epoll`. Docker brings one along     |
 | Compiler             | GnuCOBOL 3.1+ (IBM Enterprise COBOL: planned)        |
 | Database             | VSAM-style indexed files. IBM DB2: planned           |
 | Operating system     | z/OS, Linux, Windows, "whatever the bank has"        |
@@ -281,19 +282,20 @@ You need Docker (with Docker Compose) and Git. You don't need a COBOL compiler: 
    ./cobtisan test
    ```
 
-To stop the server, press `Ctrl+C` or run `./cobtisan down`. After changing a `.cbl` file, run `./cobtisan build`: it reloads the workers, so you don't need to restart. Templates are read on every request outside production. After editing `.env`, run `./cobtisan octane:reload`.
+To stop the server, press `Ctrl+C` or run `./cobtisan down`. After changing a `.cbl` file, run `./cobtisan build`. You don't need to restart: Octane swaps the new programs in by itself. After editing `.env`, run `./cobtisan octane:reload`.
 
 ### How it works
 
-`build/index` is Octane: an HTTP/1.1 server written in COBOL, in `framework/src/Server`. The master process binds the port and forks one worker per CPU. Each worker runs an `epoll` loop over its connections and runs each complete request through the framework inside that loop, as Node runs a handler. There are no threads, because libcob is not thread-safe and `WORKING-STORAGE` belongs to the process. The workers share the listening socket, and the kernel wakes one of them per new connection.
+`./cobtisan serve` starts **Octane**, an HTTP server written in COBOL. Octane boots your application once, keeps it in memory, and forks one worker per CPU. Each worker answers its connections from an `epoll` event loop, the way Node does, but in the `PROCEDURE DIVISION`. The logs call the workers initiators, because on a mainframe that is what they are.
 
-The COBOL calls libc directly (`socket`, `accept4`, `epoll_wait`, `signalfd`) with `CALL ... USING BY VALUE`, so there is no C in the repository. Every other program is compiled into its own module under `build/` and loaded on its first `CALL`, so the controller name in a route really is a dynamic `CALL`. A worker loads the modules when it starts, and that is how reloading works: `cobtisan build` sends the master `SIGHUP`, the master starts workers on the new modules, and the old workers finish their requests and exit.
+Every other program is compiled into its own module under `build/` and loaded on its first `CALL`, so the controller name in a route really is a dynamic `CALL`. `./cobtisan build` asks Octane for fresh workers, which load the new modules while the old ones finish what they were doing.
 
-Programs stay loaded between requests, as Laravel Octane keeps your application in memory. `WORKING-STORAGE` keeps its values from one request to the next, so a controller should set everything it reads; the generated controllers do.
+> [!NOTE]
+> Your programs stay loaded between requests, so `WORKING-STORAGE` still holds whatever the last request left in it. Set everything you read. Laravel Octane asks the same of PHP developers.
 
-[`docs/OCTANE.md`](docs/OCTANE.md) describes the server in detail: the worker loop, signals, reloading, what it refuses and why, and how COBOL calls libc.
+Until Octane, lighttpd ran the front controller as a CGI program: one process per request, a batch job with better marketing. It served about 100 requests a second. It now serves more than 11,000.
 
-Before Octane, lighttpd started the front controller as a CGI program, one process per request. That is how mainframes ran batch jobs, and it is also why it served about 100 requests a second.
+The whole story, down to the system calls, is in [`docs/OCTANE.md`](docs/OCTANE.md).
 
 ### Directory structure
 
@@ -308,7 +310,9 @@ my-app/
 ├── database/
 │   ├── migrations/            # allocates the datasets
 │   └── seeders/
-├── docs/OCTANE.md             # how the HTTP server works
+├── docs/
+│   ├── index.html             # the website
+│   └── OCTANE.md              # how the HTTP server works
 ├── framework/                 # what vendor/laravel would be, in COBOL
 │   ├── copybooks/             # REQUEST, RESPONSE, ROUTES, VIEW-DATA...
 │   └── src/                   # Routing, Http, View, Foundation, Console,
@@ -328,7 +332,7 @@ my-app/
 
 ## Deployment
 
-The `production` target of the `Dockerfile` compiles the application and copies it onto a Debian runtime without the compiler, where it runs as an unprivileged user:
+z/OS is our Forge, but while the mainframe is with sales there is a `Dockerfile`. Its `production` target compiles your application and copies it onto a slim Debian image with no compiler, where it runs as an unprivileged user:
 
 ```bash
 docker build --target production -t my-app .
@@ -338,46 +342,11 @@ docker run -p 8000:8000 \
   my-app
 ```
 
-The container runs pending migrations and then hands PID 1 to Octane. Keep the same `APP_KEY` across deploys, or the CSRF tokens in open forms stop matching. The datasets live in `/app/database/data`, so give it a volume.
+The container runs pending migrations, then hands PID 1 to Octane. Keep the same `APP_KEY` across deploys, or forms opened before the deploy come back 419. Your datasets live in `/app/database/data`, so give it a volume.
 
-`docker stop` sends `SIGTERM`. Octane stops accepting connections, closes idle ones, finishes the requests in flight with `Connection: close`, and exits; anything still running after `OCTANE_SHUTDOWN_TIMEOUT` is killed. The default of 8 seconds fits inside Docker's 10-second grace period. A second `SIGTERM` stops it at once. `SIGHUP` re-reads `.env` and replaces the workers without dropping a connection, which is what `./cobtisan octane:reload` sends.
+`docker stop` drains gracefully: Octane stops accepting connections, finishes the requests in flight and exits, comfortably inside Docker's ten-second grace period. Put a reverse proxy in front of it for TLS and HTTP/2, and point the health check at `GET /up`, which answers `IEE114I APPLICATION UP`.
 
-### Behind a proxy
-
-Octane speaks HTTP/1.0 and HTTP/1.1 in plain text. Put a reverse proxy or load balancer in front of it for TLS and HTTP/2, and point the proxy's health check at `GET /up`, which answers 200 once a worker has booted the application. Octane refuses requests whose length is ambiguous (`Content-Length` and `Transfer-Encoding` together, two different lengths, folded header lines), so it cannot disagree with a proxy about where one request ends and the next begins.
-
-### Configuration
-
-These are read from the environment, then from `.env`, when the server starts.
-
-| Variable                   | Default        | Meaning |
-| -------------------------- | -------------- | ------- |
-| `OCTANE_HOST`              | `0.0.0.0`      | IPv4 address to listen on |
-| `OCTANE_PORT`              | `8000`         | Port to listen on |
-| `OCTANE_WORKERS`           | one per CPU    | Worker processes, at most 64. The CPU count respects the container's CPU limit |
-| `OCTANE_MAX_CONNECTIONS`   | `1024`         | Open connections per worker, at most 4096. Beyond it, new connections get 503 |
-| `OCTANE_MAX_REQUESTS`      | `0`            | Replace a worker after this many requests; `0` never does |
-| `OCTANE_KEEPALIVE_TIMEOUT` | `5`            | Seconds an idle keep-alive connection stays open |
-| `OCTANE_REQUEST_TIMEOUT`   | `10`           | Seconds to receive a whole request, or to write a response, before 408 or closing |
-| `OCTANE_SHUTDOWN_TIMEOUT`  | `8`            | Seconds to finish requests in flight after `SIGTERM` |
-
-With `APP_ENV=production`, the production image's default, each worker reads a template once and keeps it, as `view:cache` would.
-
-### Limits
-
-Requests are parsed into the `REQUEST` copybook, so they have to fit it. Anything larger is refused before the application sees it.
-
-| Part                          | Limit        | Otherwise |
-| ----------------------------- | ------------ | --------- |
-| Request line and headers      | 8 KB         | 431 |
-| Headers                       | 32, values up to 512 bytes | 431 |
-| Path / query string           | 200 / 1000 bytes | 414 |
-| Body (`Content-Length` or chunked) | 4000 bytes | 413 |
-| Response body                 | 64 000 bytes | truncated by `RES-BODY` |
-
-### Logs
-
-The master and the workers log to standard error in JES2's words (`$HASP373 OCTANE STARTED - INIT 1`). Each request adds an `IEF403I` line to `storage/logs/SYSOUT.log`.
+Settings, limits and logs are in [`docs/OCTANE.md`](docs/OCTANE.md#configuration).
 
 ## Performance
 
@@ -401,7 +370,9 @@ Since the mainframe is still with sales, we did the next best thing: we gave bot
 
 <sub>Measured 2026-12-04 on an Apple-silicon Mac in Docker. ApacheBench, 10 concurrent, 10 seconds per run.</sub>
 
-Until Octane, Laravel for COBOL started a new process for every request and served about 100 of them a second, behind PHP. The language did not change; the server did. Laravel here runs under Apache with mod_php, as a stock install does. Laravel Octane on Swoole or FrankenPHP would close some of the gap, and we look forward to the pull request.
+COBOL is now about a hundred times faster than PHP, with a p99 of one millisecond. It always compiled to machine code; it was just starting a new process for every request, which is how it used to serve about 100 a second. Sixty years of batch processing taught it consistency. Octane taught it keep-alive.
+
+In fairness to PHP, Laravel runs here under Apache with mod_php, as a stock install does. Laravel Octane on Swoole or FrankenPHP would close some of the gap, and we look forward to the pull request.
 
 Run it yourself with `./cobtisan benchmark`. The setup is in [`benchmarks/`](benchmarks/), and each run writes its numbers to `benchmarks/RESULTS.md`. Results vary by machine and by run.
 
@@ -412,7 +383,7 @@ Laravel for COBOL is currently in **early development**. While some features are
 | Feature                          | Status                |
 | -------------------------------- | --------------------- |
 | This README                      | ✅ Shipped            |
-| Octane (an `epoll` HTTP/1.1 server in COBOL) | ✅ Shipped |
+| Octane, in COBOL                 | ✅ Shipped            |
 | Expressive routing               | ✅ Shipped            |
 | Middleware                       | ✅ Shipped            |
 | Eloquent ORM (VSAM driver)       | ✅ Shipped            |
