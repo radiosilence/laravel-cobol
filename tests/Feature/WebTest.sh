@@ -96,11 +96,21 @@ it "ships livewire for 3270 terminals"
 
 it "keeps every user when several are created at once"
     csrf
+    pids=()
     for i in $(seq 1 12); do
         curl -s -o /dev/null -H "Cookie: $CSRF_COOKIE" --data-binary "_token=$CSRF_TOKEN&name=Clone+$i&email=clone$i%40example.com" "$TEST_URL/users" &
+        pids+=($!)
     done
-    wait
+    wait "${pids[@]}"
     get /users
     for i in $(seq 1 12); do
         assert_see "clone$i@example.com"
     done
+
+it "keeps quotes in names inside their JSON strings"
+    csrf
+    post /users "_token=$CSRF_TOKEN&name=Ada+%22The+Countess%22+%5CL&email=quote%40example.com"
+    csrf_forget
+    get /api/users "$RACF"
+    assert_status 200
+    assert_see '"name":"Ada \"The Countess\" \\L"'
