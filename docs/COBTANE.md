@@ -92,7 +92,7 @@ $ curl localhost:8000/up
 IEE114I APPLICATION UP
 ```
 
-Cobtane is strict about where one request ends and the next begins. It refuses `Content-Length` together with `Transfer-Encoding`, two different `Content-Length` values, any `Transfer-Encoding` but `chunked`, folded header lines, and whitespace before a header's colon. A proxy and a server that disagree about those are how request smuggling works, so a request Cobtane accepts can only be read one way. COBOL has never trusted free-form input, and it is not about to start.
+Cobtane is strict about where one request ends and the next begins. It refuses `Content-Length` together with `Transfer-Encoding`, two different `Content-Length` values, any `Transfer-Encoding` but `chunked`, folded header lines, whitespace before a header's colon, and a bare CR or LF anywhere a line could end, chunk extensions and trailers included. A proxy and a server that disagree about those are how request smuggling works, so a request Cobtane accepts can only be read one way. COBOL has never trusted free-form input, and it is not about to start.
 
 ## Configuration
 

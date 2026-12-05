@@ -48,8 +48,10 @@
            END-IF
 
            IF RES-CONTENT-TYPE NOT = SPACES AND WS-HAS-BODY = 'Y'
+               MOVE RES-CONTENT-TYPE TO WS-HEADER
+               INSPECT WS-HEADER CONVERTING X'0D0A' TO '  '
                STRING 'Content-Type: '
-                      FUNCTION TRIM(RES-CONTENT-TYPE) WS-CRLF
+                      FUNCTION TRIM(WS-HEADER) WS-CRLF
                       DELIMITED BY SIZE
                       INTO LK-OUT WITH POINTER WS-PTR
                END-STRING
